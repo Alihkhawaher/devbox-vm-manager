@@ -1097,6 +1097,30 @@ Kodi's video-decoder probe (VA-API through virgl) is refused by the host
 picture is fine; LibreELEC has no `stty`, so its terminal gets its size as
 `COLUMNS`/`LINES`.
 
+#### Windows 11
+
+Choose **Profile: Windows 11** on the create card (`"profile": "windows11"` in
+the API, `create_appliance_vm(profile="windows11")` for Claude) and give the
+ISO. The profile sets UEFI, SATA, plain VGA, an Intel network card, 4 GB, 4
+vCPUs and a 64 GB disk (all can be changed), presses the "any key to boot from
+CD" for you, and works around three faults QEMU 11.1 has under WHPX. Measured
+on 2026-12-17 on an i7-8550U with Windows 10 22H2, each with a test boot:
+
+| Fault | Cause | What the profile does |
+|---|---|---|
+| Windows freezes at the first spinner with several vCPUs | On a Windows 10 host an interrupt from the legacy PIC does not wake a halted vCPU with Hyper-V's interrupt controller, so QEMU uses its own instead, and Windows hangs on that ([QEMU's WHPX page](https://www.qemu.org/docs/master/system/whpx.html)) | `-machine q35,pic=off`: no PIC, Hyper-V's controller |
+| Blue screen `DRIVER_IRQL_NOT_LESS_OR_EQUAL` after about 3 minutes | `-cpu host` shows the guest UMIP, which this CPU does not have. The same CPU with `-umip` ran | `-cpu Nehalem`, a model without UMIP that has the SSE4.2 and POPCNT Windows 11 24H2+ demands |
+| A restart of the guest hangs ("Unexpected VP exit code 4") | QEMU cannot reset a WHPX guest on a Windows 10 host | a restart ends QEMU and the manager starts it again (`-action reboot=shutdown`). The manager must be running during an install |
+
+- **Setup USB or folder** (`setupFiles`): the root of a Windows setup stick.
+  Its `autounattend.xml` and `$WinPEDriver$` are copied (up to 480 MB) and shown
+  to Setup as a USB stick: this tests a real stick's answer file and drivers
+  without touching the stick. Without it, a built-in answer file only skips the
+  TPM, Secure Boot and memory checks (QEMU for Windows has no TPM).
+- After the install: **Remove CD-ROM** (with the VM stopped) also removes that
+  stick.
+- Without WHPX the profile runs under TCG with the same CPU, about 8x slower.
+
 **Settings apply when they can.** Note, autostart and temporary always save at
 once. Memory, vCPUs, acceleration, SSH exposure and an appliance's screen
 (browser or window) are saved while the VM runs and marked **Changes apply on
@@ -2115,7 +2139,7 @@ once; follow the task with `GET /api/task?id=`.
 | `POST /api/image/pull` | `{image}`: pull (or refresh) an image into the cache |
 | `POST /api/images/prune` | `{}`: remove images no container uses |
 | `POST /api/vm/create` | `{name, template?, mem?, cpus?, accel?, port?, ports?, sshLan?, start?, waitS?, ephemeral?, autostart?, note?, createdBy?}` |
-| `POST /api/vm/create-appliance` | `{name, source (a .img/.img.gz/.qcow2/.iso file on this PC or an https:// URL), sha256?, firmware?: "uefi"\|"bios", bus?: "virtio"\|"sata", vga?: "virtio"\|"std", display?: "browser"\|"window" (a window on this PC with 3D graphics), sshUser? ("root"), sound?, install? (the image is installation media: a second bootable disk beside an empty diskGB disk), diskGB? (8), mem? (1024), cpus? (2), accel?, ports?, start?, waitS?, ephemeral?, autostart?, note?, createdBy?}`: an [appliance VM](#appliance-vms-any-os-with-a-screen) |
+| `POST /api/vm/create-appliance` | `{name, source (a .img/.img.gz/.qcow2/.iso file on this PC or an https:// URL), profile?: "windows11" ([its settings](#windows-11) become the defaults), setupFiles? (with a profile: the root of a Windows setup stick), sha256?, firmware?: "uefi"\|"bios", bus?: "virtio"\|"sata", vga?: "virtio"\|"std", display?: "browser"\|"window" (a window on this PC with 3D graphics), sshUser? ("root"), sound?, install? (the image is installation media: a second bootable disk beside an empty diskGB disk), diskGB? (8), mem? (1024), cpus? (2), accel?, ports?, start?, waitS?, ephemeral?, autostart?, note?, createdBy?}`: an [appliance VM](#appliance-vms-any-os-with-a-screen) |
 | `POST /api/vm/eject` | `{name}`: remove the installation media (ISO or image) of a stopped appliance VM (it boots from its own disk from then on) |
 | `POST /api/vm/start` | `{name, waitS?}` (default: 240 s, 600 s under TCG) |
 | `POST /api/vm/stop` | `{name, force?, timeoutS?}` (default: 45 s, 90 s under TCG). `force` also cancels a start that still waits for the guest, and cuts short a normal stop that still waits for the power-off |

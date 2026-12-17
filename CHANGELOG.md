@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.0
+
+- **Windows 11 profile for appliance VMs** (create card, `profile` in
+  `POST /api/vm/create-appliance` and `create_appliance_vm`): Windows 11 runs
+  with hardware acceleration and several vCPUs on a Windows 10 host. Three
+  faults of QEMU 11.1 under WHPX were in the way, each found by test boots: a
+  freeze at the first spinner (`pic=off`), a blue screen from UMIP shown by
+  `-cpu host` (`-cpu Nehalem`), and guest restarts that never come back (QEMU
+  ends at a restart and the manager starts it again). README "Windows 11".
+- **Setup files**: the `autounattend.xml` and `$WinPEDriver$` of a setup stick
+  are copied and shown to Windows Setup as a USB stick.
+
 ## 2.3.2
 
 - **One data folder, whatever name it is reached by.** The MCP server and the

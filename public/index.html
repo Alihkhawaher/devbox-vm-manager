@@ -674,6 +674,8 @@
       <div class="grid g-appl">
         <div><label for="apName">Name</label><input id="apName" placeholder="kodi" autocomplete="off" spellcheck="false"></div>
         <div class="span2"><label for="apSource">Image file or https:// URL</label><input id="apSource" placeholder="D:\Downloads\LibreELEC-Generic.x86_64-12.2.1.img.gz" autocomplete="off" spellcheck="false"></div>
+        <div><label for="apProfile">Profile</label><select id="apProfile"><option value="">None</option><option value="windows11">Windows 11</option></select></div>
+        <div class="span2" id="apSetupBox" hidden><label for="apSetup">Setup USB or folder (optional)</label><input id="apSetup" placeholder="F:\ (its autounattend.xml and $WinPEDriver$ are used)" autocomplete="off" spellcheck="false"></div>
         <div><label for="apFw">Firmware</label><select id="apFw"><option value="uefi">UEFI (edk2)</option><option value="bios">BIOS (SeaBIOS)</option></select></div>
         <div><label for="apBus">Disk bus</label><select id="apBus"><option value="virtio">virtio (Linux)</option><option value="sata">SATA (other OS)</option></select></div>
         <div><label for="apVga">Graphics</label><select id="apVga"><option value="virtio">virtio-vga (Linux)</option><option value="std">plain VGA</option></select></div>

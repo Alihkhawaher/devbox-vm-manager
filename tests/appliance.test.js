@@ -87,14 +87,14 @@ test('netdevFor: an appliance forwards SSH to its own port 22 (LAN when chosen),
 test('the record: kind, the appliance block with defaults, template "" (standalone disk); an Alpine record has neither', () => {
   const a = st.newVmRecord({ kind: 'appliance', appliance: { firmware: 'bios', source: 'https://x/y.img.gz', sourceSha256: 'A'.repeat(64) }, template: '' });
   assert.equal(a.kind, 'appliance');
-  assert.deepEqual(a.appliance, { firmware: 'bios', bus: 'virtio', vga: 'virtio', sound: true, source: 'https://x/y.img.gz', sourceSha256: 'a'.repeat(64), media: 'disk', display: 'browser', sshUser: 'root' });
+  assert.deepEqual(a.appliance, { firmware: 'bios', bus: 'virtio', vga: 'virtio', sound: true, source: 'https://x/y.img.gz', sourceSha256: 'a'.repeat(64), media: 'disk', display: 'browser', sshUser: 'root', profile: null });
   assert.equal(a.template, '');
   const n = st.newVmRecord({});
   assert.equal(n.kind, 'alpine');
   assert.equal(n.appliance, null);
   // a bad appliance block never produces a bad record
   const b = st.newVmRecord({ kind: 'appliance', appliance: { firmware: 'coreboot', bus: 'ide', media: 'floppy' } });
-  assert.deepEqual(b.appliance, { firmware: 'uefi', bus: 'virtio', vga: 'virtio', sound: true, source: '', sourceSha256: null, media: 'disk', display: 'browser', sshUser: 'root' });
+  assert.deepEqual(b.appliance, { firmware: 'uefi', bus: 'virtio', vga: 'virtio', sound: true, source: '', sourceSha256: null, media: 'disk', display: 'browser', sshUser: 'root', profile: null });
   assert.equal(st.newVmRecord({ kind: 'appliance', appliance: { media: 'image' } }).appliance.media, 'image');
   // the display endpoint survives the runtime cleaning
   const r = st.newVmRecord({ runtime: { pid: 5, monitor: { host: '127.1.2.3', port: 4 }, serial: { host: '127.1.2.3', port: 5 }, display: { host: '127.1.2.3', port: 5901 } } });

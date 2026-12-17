@@ -1298,6 +1298,15 @@
     });
   }
 
+  // choosing a profile fills the form with its settings (lib/appliance.js PROFILES); they can still be changed
+  function applyProfile() {
+    const win = $('#apProfile').value === 'windows11';
+    $('#apSetupBox').hidden = !win;
+    if (!win) return;
+    const set = { '#apFw': 'uefi', '#apBus': 'sata', '#apVga': 'std', '#apDisk': '64', '#apMem': '4096', '#apCpu': '4' };
+    for (const k of Object.keys(set)) $(k).value = set[k];
+  }
+
   // the appliance card: any OS image with a screen (lib/appliance.js)
   async function createAppliance(b) {
     const err = $('#apErr');
@@ -1315,7 +1324,7 @@
     if (sha && !/^[0-9a-f]{64}$/.test(sha)) return showErr(err, 'The sha256 is 64 hex characters.', $('#apSha'));
     hideErr(err);
     await runTask('/api/vm/create-appliance', {
-      name: name, source: source, sha256: sha || undefined, firmware: $('#apFw').value, bus: $('#apBus').value, vga: $('#apVga').value, display: $('#apDisplay').value,
+      name: name, source: source, profile: $('#apProfile').value || undefined, setupFiles: ($('#apProfile').value && $('#apSetup').value.trim()) || undefined, sha256: sha || undefined, firmware: $('#apFw').value, bus: $('#apBus').value, vga: $('#apVga').value, display: $('#apDisplay').value,
       diskGB: diskGB, mem: mem, cpus: cpus, sound: $('#apSound').checked, install: $('#apInstall').checked,
       start: $('#apStart').checked, ephemeral: $('#apTemp').checked, createdBy: 'gui',
     }, {
@@ -4956,6 +4965,7 @@
     onClick('#nwGo', createVm);
     on('#nwName', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#nwGo').click(); } });
     onClick('#apGo', createAppliance);
+    $('#apProfile').addEventListener('change', applyProfile);
     on('#apSource', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#apGo').click(); } });
 
     // remember which defaults the user has overridden (never overwrite those)
