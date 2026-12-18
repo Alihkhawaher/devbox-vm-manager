@@ -2910,28 +2910,22 @@
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       } catch (e) { toast('Screenshot failed: ' + e.message, 'err'); }
     }
-    // Paste: this PC's clipboard (when the browser allows reading it) in a box
-    // the user can check or edit, then typed into the VM in pieces of 256
-    // characters (the keys API's limit). Only US-keyboard characters can be
-    // typed, and the guest must have its English layout selected.
+    // Paste: this PC's clipboard typed straight into the VM, where its cursor
+    // is, in pieces of 256 characters (the keys API's limit). No box: it may
+    // hold a password. Only US-keyboard characters can be typed, and the guest
+    // must have its English layout selected. The text is never shown or kept.
     async paste() {
       if (!CURRENT || this.pasting) return;
       const name = CURRENT;
-      let clip = '';
-      try { if (navigator.clipboard && navigator.clipboard.readText) clip = await navigator.clipboard.readText(); }
-      catch (e) { /* not allowed: the box starts empty, Ctrl+V there works */ }
-      const box = h('textarea', { rows: '6', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Text to type into the VM', class: 'short wide-box' });
-      box.value = clip;
-      const text = await openModal({
-        title: 'Paste into "' + name + '"',
-        hint: 'The text is typed into the VM where its cursor is (click the right field in the VM first). '
-          + 'It types English keys: in the VM, switch the keyboard to ENG. Letters, digits, symbols, spaces and new lines only.',
-        content: box,
-        submitLabel: 'Type it into the VM',
-        onSubmit: () => box.value,
-      });
-      setTimeout(() => this.mount.focus({ preventScroll: true }), 0);
-      if (!text) return;
+      let text = '';
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('this browser cannot read the clipboard');
+        text = await navigator.clipboard.readText();
+      } catch (e) {
+        toast('Could not read the clipboard - allow "Clipboard" for this page (the icon left of the address), then press Paste again', 'err');
+        return;
+      } finally { setTimeout(() => this.mount.focus({ preventScroll: true }), 0); }
+      if (!text) { toast('The clipboard is empty', 'err'); return; }
       const pieces = [];
       for (let i = 0; i < text.length; i += 256) pieces.push(text.slice(i, i + 256));
       this.pasting = true;

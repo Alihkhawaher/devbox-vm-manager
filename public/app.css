@@ -149,7 +149,6 @@ input[readonly]{cursor:text}
 select.auto{width:auto}
 textarea{font-family:ui-monospace,Consolas,monospace;font-size:12px;min-height:130px;resize:vertical}
 textarea.short{min-height:64px}
-textarea.wide-box{width:100%;box-sizing:border-box}
 label{display:block;font-size:11.5px;color:var(--dim);text-transform:uppercase;
       letter-spacing:.5px;margin-bottom:5px;font-weight:600}
 label.inline{display:inline;margin:0}
