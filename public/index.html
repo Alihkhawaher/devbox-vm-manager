@@ -646,6 +646,7 @@
           <span class="tstatus" id="svStatus" role="status">Not connected</span>
           <div class="grow"></div>
           <label class="chk"><input type="checkbox" id="svScale" checked> Fit to window</label>
+          <button type="button" class="sm" id="svPaste" disabled title="Type text from this PC's clipboard into the VM (Ctrl+Shift+V on the screen)">Paste</button>
           <button type="button" class="sm" id="svCad" disabled title="Send Ctrl+Alt+Delete to the VM">Ctrl+Alt+Del</button>
           <button type="button" class="sm" id="svShot" disabled>Save screenshot</button>
           <button type="button" class="sm" id="svText" disabled title="Read the screen with the OCR built into Windows">Screen as text</button>
@@ -659,6 +660,7 @@
         </div>
         <div class="screenwrap" id="svWrap"><div class="screen" id="svScreen" tabindex="0" aria-label="VM screen"></div></div>
         <div class="hint">Click the screen to type into the VM; the mouse works as a tablet (the pointer is where you point).
+          To paste, press Paste (or Ctrl+Shift+V on the screen): the text is typed into the VM key by key.
           Sound plays on this PC's speakers. The screen is relayed only to this browser through the manager (token checked),
           never opened on a port.</div>
       </div>

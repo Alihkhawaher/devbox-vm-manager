@@ -2841,6 +2841,14 @@
         // the window view: through the monitor, like every key from here
         if (CURRENT) post('/api/vm/keys', { name: CURRENT, keys: ['ctrl-alt-delete'] }).catch((e) => { if (!e.auth) toast('Could not send Ctrl+Alt+Del: ' + e.message, 'err'); });
       });
+      // Paste: QEMU's screen has no clipboard a Windows guest can use, so the
+      // text is typed into the VM through the monitor (US keys, like Ctrl+Alt+Del)
+      $('#svPaste').addEventListener('click', () => this.paste());
+      this.mount.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'V' || e.key === 'v')) {
+          e.preventDefault(); e.stopPropagation(); this.paste();
+        }
+      }, true);
       $('#svToBrowser').addEventListener('click', (e) => { const v = CURRENT ? VMS.get(CURRENT) : null; if (v) switchDisplay(v, 'browser', e.currentTarget); });
       $('#svShot').addEventListener('click', () => this.screenshot());
       $('#svText').addEventListener('click', (e) => this.asText(e.currentTarget));
@@ -2902,6 +2910,38 @@
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       } catch (e) { toast('Screenshot failed: ' + e.message, 'err'); }
     }
+    // Paste: this PC's clipboard (when the browser allows reading it) in a box
+    // the user can check or edit, then typed into the VM in pieces of 256
+    // characters (the keys API's limit). Only US-keyboard characters can be
+    // typed, and the guest must have its English layout selected.
+    async paste() {
+      if (!CURRENT || this.pasting) return;
+      const name = CURRENT;
+      let clip = '';
+      try { if (navigator.clipboard && navigator.clipboard.readText) clip = await navigator.clipboard.readText(); }
+      catch (e) { /* not allowed: the box starts empty, Ctrl+V there works */ }
+      const box = h('textarea', { rows: '6', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Text to type into the VM', class: 'short wide-box' });
+      box.value = clip;
+      const text = await openModal({
+        title: 'Paste into "' + name + '"',
+        hint: 'The text is typed into the VM where its cursor is (click the right field in the VM first). '
+          + 'It types English keys: in the VM, switch the keyboard to ENG. Letters, digits, symbols, spaces and new lines only.',
+        content: box,
+        submitLabel: 'Type it into the VM',
+        onSubmit: () => box.value,
+      });
+      setTimeout(() => this.mount.focus({ preventScroll: true }), 0);
+      if (!text) return;
+      const pieces = [];
+      for (let i = 0; i < text.length; i += 256) pieces.push(text.slice(i, i + 256));
+      this.pasting = true;
+      $('#svPaste').disabled = true;
+      try {
+        for (const p of pieces) await post('/api/vm/keys', { name: name, text: p, delayMs: 50 });
+        toast('Typed ' + text.length + ' characters into ' + name, 'ok');
+      } catch (e) { if (!e.auth) toast('Paste failed: ' + e.message, 'err'); }
+      finally { this.pasting = false; this.updateButtons(); }
+    }
     // the screen read by OCR (Windows): shown in a dialog, copyable
     async asText(b) {
       if (!CURRENT) return;
@@ -2933,6 +2973,7 @@
       $('#svConnect').disabled = !can || !!this.conn;
       $('#svDisconnect').disabled = !this.conn;
       $('#svCad').disabled = !(this.conn || win);
+      $('#svPaste').disabled = !!this.pasting || !(this.conn || win);
       $('#svFull').disabled = !this.conn;
       $('#svShot').disabled = !(can || win);
       if (win && !this.conn) this.setStatus('The screen is a window on this PC');

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.4.1
+
+- **Paste into the VM screen** (Screen tab: Paste button, or Ctrl+Shift+V on the
+  screen): QEMU's screen gives a Windows guest no clipboard, so the text, taken
+  from this PC's clipboard and editable first, is typed into the VM on US keys.
+- QEMU starts in its own folder: a manager opened from Explorer worked in
+  `C:\Windows\System32`, whose `en-US` folder QEMU opened instead of its `en-us`
+  keymap, and every screen VM failed to start.
+
 ## 2.4.0
 
 - **Windows 11 profile for appliance VMs** (create card, `profile` in
