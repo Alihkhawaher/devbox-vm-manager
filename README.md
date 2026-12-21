@@ -25,7 +25,7 @@ with Docker inside. Folders of this PC can be **shared live** with both. An
 - **Live shared folders**: a folder of this PC appears inside a VM or a
   container, both ways, with nothing to install and no copying
   ([details](#shared-folders-live)).
-- **Claude integration**: 37 MCP tools. Claude can run images, create VMs,
+- **Claude integration**: 38 MCP tools. Claude can run images, create VMs,
   run commands in them, move files, share folders and clean up after itself
   ([details](#claude-integration-mcp)).
 - **Your ports stay on this PC**: every published port listens on 127.0.0.1

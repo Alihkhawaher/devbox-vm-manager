@@ -120,11 +120,11 @@ function toolsFor(m, extra) {
 // ---------------------------------------------------------------------------
 // the list
 // ---------------------------------------------------------------------------
-test('the 37 tools (spec section 13 + microVM spec 13 + shares spec 7 + appliance VMs and their screen + the host probe), each with a healthy schema and honest annotations', () => {
+test('the 38 tools (spec section 13 + microVM spec 13 + shares spec 7 + appliance VMs and their screen + the host probe), each with a healthy schema and honest annotations', () => {
   const s = createServer({ name: 'devbox-vms', version: '2.0.0' });
   for (const t of T.createTools({ connect: async () => { throw new Error('unused'); } })) s.addTool(t);
   const listed = s.listTools();
-  assert.equal(listed.length, 37);
+  assert.equal(listed.length, 38);
   assert.deepEqual(listed.map((t) => t.name), T.TOOL_NAMES);
   for (const t of listed) {
     assert.deepEqual(schemaProblems(t), [], t.name);
@@ -399,6 +399,16 @@ test('start_vm: waits for the task; an already running VM returns at once', asyn
   const r2 = await toolsFor(m2).call('start_vm', { name: 'a' });
   assert.equal(r2.already_running, true);
   assert.equal(r2.status, 'done');
+});
+
+test('vm_settings: keeps a VM (ephemeral false) or sets its note through /api/vm/settings', async () => {
+  const m = fakeManager();
+  m.posts['/api/vm/settings'] = (body) => ({ vm: { name: body.name, status: 'stopped', ephemeral: body.ephemeral === true, note: body.note || 'old' } });
+  const tl = toolsFor(m);
+  const r = await tl.call('vm_settings', { name: 'a', ephemeral: false, note: 'kept for the P2P test' });
+  assert.deepEqual(m.calls.find((c) => c[1] === '/api/vm/settings')[2], { name: 'a', ephemeral: false, note: 'kept for the P2P test' });
+  assert.deepEqual(r, { name: 'a', ephemeral: false, note: 'kept for the P2P test', status: 'stopped' });
+  await assert.rejects(tl.call('vm_settings', { name: 'a' }), /ephemeral and\/or note/);
 });
 
 test('stop, delete, reset, snapshot and setup go through tasks; 501s and 404s read well', async () => {
