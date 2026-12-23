@@ -1370,7 +1370,7 @@ manager now **measures** what works:
 - **When**: setup runs it once (after the microVM kernel, which it boots); the
   Setup card has **Probe this PC** / **Probe again**, and so do
   `POST /api/host/probe` and the MCP tool `probe_host`. It takes 1-3 minutes,
-  most of it the TCG reference. The result (`host-probe.json`) belongs to this
+  most of it the TCG reference. The result (`host-probe.<pc>.json`) belongs to this
   QEMU, CPU and Windows build: when one of them changes, VMs go back to the
   built-in defaults until the next probe.
 - **If the hypervisor still stops a guest later** (QEMU 11.1 *pauses* a VM
@@ -1395,7 +1395,7 @@ panicked boot. You can still pick TCG for one VM (its Settings tab) or for all
 
 **microVMs and the clock.** The microvm machine has no HPET or ACPI timer, so
 its kernel is told the CPU's clock rate. The setup's test boot measures it
-once per QEMU version (`kernel/host.json`). TCG runs reuse that value
+once per PC and QEMU version (`kernel/host.<pc>.json`). TCG runs reuse that value
 (`kernel/host-tcg.json`). Without it, a TCG microVM on a busy PC could hang
 while booting: this happened in 18 of 24 parallel boots before the fix, and 0
 of 50 after.
@@ -1999,8 +1999,8 @@ The data folder (default `data/` next to `server.js`):
   logs/                    manager.log, tasks.log, qemu-<vm>.log, qemu-bake.log,
                            manager-console.log
   kernel/                  the microVM kernel: the verified Alpine packages, <kver>/
-                           (vmlinuz-virt, busybox, modules, manifest.json), host.json
-                           (this PC's CPU model and clock rate; host-tcg.json for TCG)
+                           (vmlinuz-virt, busybox, modules, manifest.json), host.<pc>.json
+                           (each PC's CPU model and clock rate; host.<pc>-tcg.json for TCG)
   images/                  the image cache: blobs/sha256/ (as pulled, verified),
                            refs.json, index.json, rootfs/*.json, initrd/ (boot images),
                            disks/ (image disks: read-only ext4 in sparse qcow2, one per

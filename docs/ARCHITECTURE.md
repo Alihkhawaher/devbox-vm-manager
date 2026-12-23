@@ -531,8 +531,8 @@ accelerator:
 
 The calibration runs without a TCG fallback, so a PC without working WHPX
 cannot cache a wrong value labelled whpx. KVM and HVF need no calibration
-(kvmclock). The facts are stored in `kernel/host.json`. TCG facts live in
-`kernel/host-tcg.json` and reuse the hardware accelerator's measured TSC
+(kvmclock). The facts are stored in `kernel/host.<pc>.json`, a file for each PC, as a data
+folder may be synced between PCs. TCG facts live in `kernel/host.<pc>-tcg.json` and reuse the hardware accelerator's measured TSC
 when there is one, so a TCG run never replaces the WHPX facts. Concurrent
 first runs share one computation. A machine with no known TSC uses q35.
 

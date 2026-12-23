@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4.2
+
+- **Each PC keeps its own measurements.** With the data folder synced between
+  two PCs, the host probe's result and the clock rate were one file for both:
+  the PC that hadn't been probed last ran without a probe, on a CPU model that
+  makes every Linux panic in `fpstate_reset`, or with the other PC's clock. Now
+  `host-probe.<pc>.json` and `kernel/host.<pc>.json`; an older `host-probe.json`
+  still counts on the PC it was measured on.
+- **A PC that hasn't been probed is safe too**: its CPU model no longer shows
+  XSAVE and the AVX family. Where they work, the probe still finds and uses them.
+
 ## 2.4.1
 
 - **Paste into the VM screen** (Screen tab: Paste button, or Ctrl+Shift+V on the

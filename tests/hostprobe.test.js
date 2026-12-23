@@ -38,19 +38,19 @@ const REAL_OK = [
 ].join('\n');
 
 test('candidates: WHPX tries the host CPU first and TCG last; pic=off only after the plain ones; KVM/HVF host and max', () => {
-  const w = hp.candidates({ accel: 'whpx', v3Model: 'qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+xsave,+avx' });
-  assert.deepEqual(w.map((c) => c.id), ['host', 'host-noxsave', 'v3', 'v2', 'host-lapic', 'v2-lapic', 'v2-irqoff', 'default', 'tcg']);
+  const w = hp.candidates({ accel: 'whpx', flagModel: 'qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+movbe' });
+  assert.deepEqual(w.map((c) => c.id), ['host', 'host-noxsave', 'v2-aes', 'v2', 'host-lapic', 'v2-lapic', 'v2-irqoff', 'default', 'tcg']);
   const byId = Object.fromEntries(w.map((c) => [c.id, c]));
   assert.equal(byId.host.cpu, 'host');
   assert.match(byId['host-noxsave'].cpu, /^host,-xsave,.*-avx,-avx2,-fma/);
-  assert.equal(byId.v3.accelOpts, 'kernel-irqchip=off', 'the old model with the old option, as it really ran');
+  assert.equal(byId['v2-aes'].accelOpts, 'kernel-irqchip=off', 'as an unprobed PC runs it');
   assert.equal(byId.v2.cpu, hp.V2);
   assert.equal(byId['v2-lapic'].machine, 'q35,pic=off');
   assert.equal(byId.default.cpu, null);
   assert.deepEqual([byId.tcg.accel, byId.tcg.cpu], ['tcg', 'max']);
   for (const c of w) assert.ok(c.label && c.machine, c.id);
-  // the old model equal to v2 (a host without AVX2) is not tried twice
-  assert.equal(hp.candidates({ accel: 'whpx', v3Model: hp.V2 }).filter((c) => c.id === 'v3').length, 0);
+  // a model equal to v2 (a host without AVX2) is not tried twice
+  assert.equal(hp.candidates({ accel: 'whpx', flagModel: hp.V2 }).filter((c) => c.id === 'v2-aes').length, 0);
   assert.deepEqual(hp.candidates({ accel: 'kvm' }).map((c) => c.id + ':' + c.cpu), ['host:host', 'max:max', 'tcg:max']);
   assert.deepEqual(hp.candidates({ accel: null }).map((c) => c.id), ['tcg']);
   assert.deepEqual(hp.candidates({ accel: 'whpx', tcg: false }).slice(-1)[0].id, 'default');
@@ -109,6 +109,21 @@ test('the result file: best() only while the key (QEMU, CPU, OS) matches this PC
   assert.equal(hp.best(), null, 'another QEMU: probe again');
   assert.equal(hp.state().probed, true);
   assert.equal(hp.state().current, false);
+}));
+
+test('a data folder synced between two PCs: each has its own result; the old shared file counts only on the CPU it was measured on', () => withRoot((root) => {
+  const best = { id: 'v2', label: 'WHPX, x86-64-v2 flags', accel: 'whpx', machine: 'q35', cpu: hp.V2, accelOpts: '', bootMs: 6131, flags: [] };
+  const old = path.join(root, 'host-probe.json');
+  const write = (name, key, b) => { fs.writeFileSync(name, JSON.stringify({ version: hp.PROBE_VERSION, probedAt: 'x', key: key, results: [b], best: b })); hp.invalidate(); };
+  assert.ok(path.basename(hp.file()).startsWith('host-probe.') && path.basename(hp.file()) !== 'host-probe.json');
+  assert.match(path.basename(CFG.hostFactsFile), /^host\.[a-z0-9-]+\.json$/, 'the clock and CPU model too');
+  write(old, Object.assign({}, hp.keyNow(), { cpu: 'the other PC' }), best);
+  assert.equal(hp.best(), null);
+  assert.equal(hp.state().probed, false, 'this PC has not been probed');
+  write(old, hp.keyNow(), best);
+  assert.deepEqual(hp.best(), best, 'from before 2.4.2');
+  write(hp.file(), hp.keyNow(), Object.assign({}, best, { id: 'host' }));
+  assert.equal(hp.best().id, 'host', 'its own file wins');
 }));
 
 test('validateProbe: unknown candidates are refused first (400), then a missing QEMU or kernel (409)', () => withRoot(async () => {
