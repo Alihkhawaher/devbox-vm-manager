@@ -238,6 +238,8 @@ test('host facts: keyed by QEMU version + DETECTED accelerator; KVM needs no cal
     assert.strictEqual(plan.hostFactsValid({ version: 2, qemuVersion: 'Q 10.2', accel: 'whpx', tscKhz: null }, 'Q 10.2', 'whpx'), false, 'WHPX needs a TSC frequency');
     assert.strictEqual(plan.hostFactsValid({ version: 2, qemuVersion: 'Q 10.1', accel: 'whpx', tscKhz: 1 }, 'Q 10.2', 'whpx'), false, 'another QEMU');
     assert.strictEqual(plan.hostFactsValid({ version: 2, qemuVersion: 'Q 10.2', accel: 'whpx', tscKhz: 1 }, 'Q 10.2', 'tcg'), false, 'another accelerator');
+    const ofCpu = (cpu) => plan.hostFactsValid({ version: 2, qemuVersion: 'Q', accel: 'whpx', tscKhz: 1, cpu: 'A' }, 'Q', 'whpx', null, cpu);
+    assert.deepStrictEqual([ofCpu('A'), ofCpu('B')], [true, false], 'another PC\'s clock');
     assert.strictEqual(plan.hostFactsValid({ version: 1, accel: 'whpx', tscKhz: 1 }, null, 'whpx'), false, 'the prototype format is never trusted');
     assert.strictEqual(plan.hostFactsValid({ version: 2, qemuVersion: 'Q', accel: 'tcg', tscKhz: null }, 'Q', 'tcg'), false, 'TCG facts from before the TSC was measured for TCG');
     assert.strictEqual(plan.hostFactsValid({ version: 2, qemuVersion: 'Q', accel: 'tcg', tscKhz: null, tscTried: true }, 'Q', 'tcg'), true, 'a failed TCG measurement is not repeated');

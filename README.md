@@ -1396,7 +1396,7 @@ panicked boot. You can still pick TCG for one VM (its Settings tab) or for all
 **microVMs and the clock.** The microvm machine has no HPET or ACPI timer, so
 its kernel is told the CPU's clock rate. The setup's test boot measures it
 once per PC and QEMU version (`kernel/host.<pc>.json`). TCG runs reuse that value
-(`kernel/host-tcg.json`). Without it, a TCG microVM on a busy PC could hang
+(`kernel/host.<pc>-tcg.json`). Without it, a TCG microVM on a busy PC could hang
 while booting: this happened in 18 of 24 parallel boots before the fix, and 0
 of 50 after.
 
