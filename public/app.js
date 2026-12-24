@@ -700,6 +700,7 @@
     for (const id of TASKS.mine.keys()) if (!listed.has(id)) fetchTask(id);
     for (const id of TASKS.seenRunning) if (!listed.has(id) && !TASKS.finished.has(id)) fetchTask(id);
     renderTasks();
+    renderAndroid(); // says what it is doing
   }
 
   async function fetchTask(id) {
@@ -976,6 +977,7 @@
     'install-qemu': { path: '/api/install/qemu', label: 'Install QEMU' },
     'build-base': { path: '/api/install/base', label: 'Download & build' },
     'install-kernel': { path: '/api/install/kernel', label: 'Install (about 43 MB)' },
+    'probe-host': { path: '/api/host/probe', label: 'Probe this PC (1-3 min)', body: {} },
   };
   let prereqKey = '', prereqOpened = false;
   // what the two CTA buttons do right now: {path, body}
@@ -1042,6 +1044,8 @@
     // an installed kernel that lacks a feature (e.g. shared folders) is
     // re-prepared from the verified packages already on disk - no download
     if (ok && it.action === 'install-kernel' && it.needsUpdate) act = { path: '/api/install/kernel', label: 'Update (no download)', secondary: true, body: {} };
+    // the host probe can always be run again (a BIOS or driver change, a new Windows build)
+    if (ok && it.action === 'probe-host') act = { path: '/api/host/probe', label: 'Probe again', secondary: true, body: {} };
     return h('div', { class: 'prereq' },
       h('div', { class: 'tick ' + cls, 'aria-hidden': 'true' }, ok ? '✓' : (it.required ? '✗' : '•')),
       h('div', { class: 'txt' },
@@ -1295,6 +1299,42 @@
     });
   }
 
+  // choosing a profile fills the form with its settings (lib/appliance.js PROFILES); they can still be changed
+  function applyProfile() {
+    const win = $('#apProfile').value === 'windows11';
+    $('#apSetupBox').hidden = !win;
+    if (!win) return;
+    const set = { '#apFw': 'uefi', '#apBus': 'sata', '#apVga': 'std', '#apDisk': '64', '#apMem': '4096', '#apCpu': '4' };
+    for (const k of Object.keys(set)) $(k).value = set[k];
+  }
+
+  // the appliance card: any OS image with a screen (lib/appliance.js)
+  async function createAppliance(b) {
+    const err = $('#apErr');
+    const name = $('#apName').value.trim();
+    const source = $('#apSource').value.trim();
+    const mem = toInt($('#apMem').value), cpus = toInt($('#apCpu').value), diskGB = toInt($('#apDisk').value);
+    const sha = $('#apSha').value.trim().toLowerCase();
+    const why = vmNameProblem(name);
+    if (why) return showErr(err, why, $('#apName'));
+    if (!source) return showErr(err, 'Give the image: a file on this PC or an https:// link.', $('#apSource'));
+    if (/^http:\/\//i.test(source)) return showErr(err, 'Only https:// links are downloaded.', $('#apSource'));
+    const bad = checkMemCpu(mem, cpus);
+    if (bad) return showErr(err, bad);
+    if (!(diskGB >= 2)) return showErr(err, 'The disk must be at least 2 GB.', $('#apDisk'));
+    if (sha && !/^[0-9a-f]{64}$/.test(sha)) return showErr(err, 'The sha256 is 64 hex characters.', $('#apSha'));
+    hideErr(err);
+    await runTask('/api/vm/create-appliance', {
+      name: name, source: source, profile: $('#apProfile').value || undefined, setupFiles: ($('#apProfile').value && $('#apSetup').value.trim()) || undefined, sha256: sha || undefined, firmware: $('#apFw').value, bus: $('#apBus').value, vga: $('#apVga').value, display: $('#apDisplay').value,
+      diskGB: diskGB, mem: mem, cpus: cpus, sound: $('#apSound').checked, install: $('#apInstall').checked,
+      start: $('#apStart').checked, ephemeral: $('#apTemp').checked, createdBy: 'gui',
+    }, {
+      btn: b,
+      onError: (e) => showErr(err, e.message),
+      onAccepted: () => { $('#apName').value = ''; },
+    });
+  }
+
   // ===========================================================================
   // VM list (rows are kept and updated in place)
   // ===========================================================================
@@ -1348,6 +1388,7 @@
   }
   function vmTags(v) {
     const out = [];
+    if (isAppliance(v)) out.push(h('span', { class: 'tag appl', title: 'An appliance: its own OS image with a screen (SSH when the guest runs its own server)' }, 'appliance'));
     if (v.ephemeral) out.push(h('span', { class: 'tag temp', title: 'Removed by "Delete all temporary VMs"' }, 'temporary'));
     if (/^(mcp|claude)/.test(v.createdBy || '')) out.push(h('span', { class: 'tag claude', title: 'Created by Claude through the MCP server' }, 'Claude'));
     if (v.autostart) out.push(h('span', { class: 'tag', title: 'Starts with the manager' }, 'autostart'));
@@ -1364,7 +1405,7 @@
     const sel = CURRENT === v.name;
     r.tr.classList.toggle('sel', sel);
     if (sel) r.tr.setAttribute('aria-current', 'true'); else r.tr.removeAttribute('aria-current');
-    const tagKey = [v.ephemeral, v.createdBy, v.autostart, v.pendingRestart].join('|');
+    const tagKey = [v.kind, v.ephemeral, v.createdBy, v.autostart, v.pendingRestart].join('|');
     if (r.tagKey !== tagKey) { r.tagKey = tagKey; setChildren(r.tags, vmTags(v)); }
     const pillKey = v.status + '|' + !!v.busy;
     if (r.pillKey !== pillKey) {
@@ -1373,8 +1414,11 @@
       r.pill.replaceWith(pill);
       r.pill = pill;
     }
-    const sshKey = v.port + '|' + v.sshLan;
-    if (r.sshKey !== sshKey) { r.sshKey = sshKey; setChildren(r.ssh, String(v.port), v.sshLan ? exposureTag(true) : null); }
+    const sshKey = v.kind + '|' + v.port + '|' + v.sshLan;
+    if (r.sshKey !== sshKey) {
+      r.sshKey = sshKey;
+      setChildren(r.ssh, isAppliance(v) ? h('span', { title: 'The guest\'s own SSH server, when it runs one' }, String(v.port)) : String(v.port), v.sshLan ? exposureTag(true) : null);
+    }
     setText(r.res, v.mem + ' MB · ' + v.cpus + ' vCPU');
     setText(r.disk, fmtBytes(v.diskBytes));
     setText(r.up, isUp(v) && v.startedAt ? fmtDur(secondsSince(v.startedAt)) : '-');
@@ -1433,7 +1477,11 @@
   // ===========================================================================
   let CURRENT = null;
   let TAB = 'overview';
-  const TABS = ['overview', 'settings', 'docker', 'network', 'terminal', 'serial'];
+  const TABS = ['overview', 'settings', 'docker', 'network', 'terminal', 'serial', 'screen'];
+  // the tab an appliance VM (any OS with a screen) does not have; its Terminal
+  // logs in to the guest's own SSH server with the guest's account
+  const NOT_APPLIANCE_TABS = ['docker'];
+  const isAppliance = (v) => !!(v && v.kind === 'appliance');
 
   function selectVm(name, tab) {
     if (!VMS.has(name)) { toast('There is no VM called "' + name + '"', 'err'); return; }
@@ -1457,6 +1505,7 @@
   function leaveVm() {
     sshView.disconnect(true);
     serialView.disconnect(true);
+    screenView.disconnect(true);
     stopLogView();
     resetDocker();
     resetSettingsForms();
@@ -1468,6 +1517,13 @@
     fillSettings(v, true);
     fillPorts(v.ports || [], true);
     $('#tUser').value = 'root';
+    const appl = isAppliance(v);
+    $('#tStdLogin').hidden = appl;
+    $('#tApLogin').hidden = !appl;
+    $('#tApHint').hidden = !appl;
+    $('#sApBlock').hidden = !appl;
+    $('#tApUser').value = appl ? ((v.appliance && v.appliance.sshUser) || 'root') : '';
+    $('#tApPass').value = '';
   }
   function closeDetail() {
     leaveVm();
@@ -1476,17 +1532,24 @@
     for (const r of VMROWS.values()) { r.tr.classList.remove('sel'); r.tr.removeAttribute('aria-current'); }
   }
 
+  function tabsFor(v) {
+    return TABS.filter((t) => (isAppliance(v) ? NOT_APPLIANCE_TABS.indexOf(t) === -1 : t !== 'screen'));
+  }
   function showTab(which) {
-    if (TABS.indexOf(which) === -1) which = 'overview';
+    const v = CURRENT ? VMS.get(CURRENT) : null;
+    const tabs = tabsFor(v);
+    if (tabs.indexOf(which) === -1) which = 'overview';
     const prev = TAB;
     TAB = which;
     for (const t of TABS) {
       const on = t === which;
       const b = $('#tab-' + t);
+      b.hidden = tabs.indexOf(t) === -1;
       b.setAttribute('aria-selected', String(on));
       b.tabIndex = on ? 0 : -1;
       $('#p-' + t).hidden = !on;
     }
+    if (which === 'screen') screenView.shown();
     if (prev === 'serial' && which !== 'serial') stopLogTimer();
     if (which === 'docker') loadDocker(false);
     if (which === 'network') loadNetwork(true);
@@ -1495,12 +1558,13 @@
     if (which === 'serial') { serialView.shown(); if (LOGVIEW.open) { refreshLog(true); startLogTimer(); } }
   }
   function onTabKey(e) {
-    const i = TABS.indexOf(TAB);
+    const tabs = tabsFor(CURRENT ? VMS.get(CURRENT) : null);
+    const i = tabs.indexOf(TAB);
     let n = null;
-    if (e.key === 'ArrowRight') n = TABS[(i + 1) % TABS.length];
-    else if (e.key === 'ArrowLeft') n = TABS[(i - 1 + TABS.length) % TABS.length];
-    else if (e.key === 'Home') n = TABS[0];
-    else if (e.key === 'End') n = TABS[TABS.length - 1];
+    if (e.key === 'ArrowRight') n = tabs[(i + 1) % tabs.length];
+    else if (e.key === 'ArrowLeft') n = tabs[(i - 1 + tabs.length) % tabs.length];
+    else if (e.key === 'Home') n = tabs[0];
+    else if (e.key === 'End') n = tabs[tabs.length - 1];
     if (!n) return;
     e.preventDefault();
     showTab(n);
@@ -1540,6 +1604,9 @@
     }
     sshView.updateButtons();
     serialView.updateButtons();
+    screenView.updateButtons();
+    // the tab strip follows the kind (an appliance has a screen, no SSH tabs)
+    if ($('#tab-screen').hidden === !isAppliance(v)) showTab(TAB);
     const hasLog = !!v.hasLog;
     $('#scLogToggle').disabled = !hasLog && !LOGVIEW.open;
     $('#scLogDownload').disabled = !hasLog;
@@ -1570,6 +1637,16 @@
     $('#ovRestart').hidden = !up;
     $('#ovForce').hidden = !(up || v.status === 'stopping');
     $('#ovTerminal').disabled = v.status !== 'running';
+    setText($('#ovTerminal'), isAppliance(v) ? 'Open screen' : 'Open terminal');
+    // an appliance: switch between the browser view and a window on this PC
+    const inWindow = isAppliance(v) && v.appliance && v.appliance.display === 'window';
+    $('#ovDisplay').hidden = !isAppliance(v) || v.status === 'missing';
+    setText($('#ovDisplay'), (up ? (inWindow ? 'Show in the browser' : 'Open in a window') : (inWindow ? 'Start in the browser' : 'Start in a window')) + (inWindow ? '' : ' (3D, full speed)'));
+    $('#ovDisplay').disabled = !!v.busy || v.status === 'stopping' || v.status === 'booting';
+    $('#ovCopySsh').hidden = false;
+    $('#ovEject').hidden = !(isAppliance(v) && v.appliance && v.appliance.media !== 'disk');
+    setText($('#ovEject'), isAppliance(v) && v.appliance && v.appliance.media === 'iso' ? 'Remove CD-ROM' : 'Remove installation media');
+    $('#ovEject').disabled = isUp(v) || !!v.busy;
     $('#ovForget').hidden = v.status !== 'missing';
     const busyTask = v.busy ? TASKS.byId.get(v.busy) : null;
     const acc = (STATE.platform && STATE.platform.accel) || {};
@@ -1581,11 +1658,24 @@
       const kids = [];
       const kv = (k, val) => kids.push(h('div', { class: 'k' }, k), h('div', { class: 'v' }, val));
       kv('Status', [statusPill(v), busyTask ? h('span', { class: 'small' }, '  ' + (busyTask.title || 'working') + (busyTask.step ? ': ' + busyTask.step : '')) : null]);
-      kv('SSH', [h('span', { class: 'mono' }, v.sshCommand || ''), ' ', exposureTag(v.sshLan)]);
+      if (isAppliance(v)) {
+        const ap = v.appliance || {};
+        kv('Screen', v.window ? [h('b', null, 'a window on this PC'), ' - 3D graphics, full speed (', h('span', { class: 'mono' }, 'QEMU (' + v.name + ')'), ' in the taskbar)']
+          : (v.screen ? h('a', { href: '#', class: 'lnk' }, 'open the Screen tab')
+            : h('span', { class: 'small' }, ap.display === 'window' ? 'a window on this PC while the VM runs (3D graphics, full speed)' : 'shown while the VM runs (Screen tab)')));
+        kv('SSH', [h('span', { class: 'mono' }, v.sshCommand || ''), ' ', exposureTag(v.sshLan),
+          h('div', { class: 'small' }, 'the guest\'s own SSH server and account, when it runs one - the Terminal tab logs in with its password')]);
+        kv('Firmware / disk / display', (ap.firmware === 'bios' ? 'BIOS (SeaBIOS)' : 'UEFI (edk2)') + ' / ' + (ap.bus === 'sata' ? 'SATA' : 'virtio') + ' / ' + (ap.vga === 'std' ? 'plain VGA' : 'virtio-vga') + (ap.sound ? ', sound on' : ', no sound'));
+        kv('Image', h('span', { class: 'mono', title: ap.source || '' }, ap.sourceName || ap.source || ''));
+        if (ap.media === 'iso') kv('CD-ROM', h('span', { class: 'badge warn' }, 'the installer ISO is attached - remove it once the OS is installed (button below)'));
+        if (ap.media === 'image') kv('Installation media', h('span', { class: 'badge warn' }, 'the image is attached as a second disk and boots first - install onto the empty disk, then remove it (button below)'));
+      } else {
+        kv('SSH', [h('span', { class: 'mono' }, v.sshCommand || ''), ' ', exposureTag(v.sshLan)]);
+      }
       kv('Acceleration', accelLine(v));
       kv('Memory / vCPUs', v.mem + ' MB / ' + v.cpus + ' vCPU');
       kv('Disk on this PC', fmtBytes(v.diskBytes) + (v.virtualSizeBytes ? ' (virtual size ' + fmtBytes(v.virtualSizeBytes) + ')' : ''));
-      kv('Template', v.template === null || v.template === undefined ? 'unknown' : (v.template === '' ? 'none (standalone disk)' : v.template));
+      if (!isAppliance(v)) kv('Template', v.template === null || v.template === undefined ? 'unknown' : (v.template === '' ? 'none (standalone disk)' : v.template));
       kv('Port forwards', portList(v));
       const upEl = h('span', { class: 'mono' });
       kv('Uptime', upEl);
@@ -1596,6 +1686,8 @@
       if (v.pendingRestart) kv('Pending', h('span', { class: 'badge warn' }, 'Changed settings apply the next time the VM starts'));
       if (v.pendingFsResize) kv('Disk', h('span', { class: 'badge warn' }, 'Enlarged - press Grow filesystem (Settings tab) once the VM runs'));
       keepFocusIn($('#ovKv'), () => setChildren($('#ovKv'), kids));
+      const lnk = $('#ovKv').querySelector('a.lnk');
+      if (lnk) lnk.addEventListener('click', (e) => { e.preventDefault(); showTab('screen'); });
       // last error with QEMU's own words and the serial console tail
       const le = v.lastError;
       $('#ovError').hidden = !le;
@@ -1611,13 +1703,18 @@
   function accelLine(v) {
     const acc = (STATE.platform && STATE.platform.accel) || {};
     const global = (STATE.settings && STATE.settings.accel) || 'auto';
+    // the host probe's choice (test boots) beats what merely starts
+    const hp = STATE.hostProbe || {};
+    const auto = hp.current && hp.best ? accelName(hp.best.accel) + ' (' + hp.best.label + ', probed)' : (acc.recommended ? accelName(acc.recommended) + ' on this PC' : '');
     const cfg = v.accel && v.accel !== 'auto' ? accelName(v.accel) + ' (set for this VM)'
-      : (global !== 'auto' ? accelName(global) + ' (global setting)' : 'Automatic' + (acc.recommended ? ' - ' + accelName(acc.recommended) + ' on this PC' : ''));
+      : (global !== 'auto' ? accelName(global) + ' (global setting)' : 'Automatic' + (auto ? ' - ' + auto : ''));
+    const fb = v.accelFallback ? h('div', { class: 'badge warn' },
+      'Runs under TCG since ' + fmtDate(v.accelFallback.at) + ': ' + v.accelFallback.reason + '. Choose an accelerator in Settings to try hardware acceleration again.') : null;
     if (isUp(v) && v.effectiveAccel) {
       return [h('b', null, accelName(v.effectiveAccel)), v.effectiveAccel === 'tcg' ? ' - software emulation, slower' : ' - hardware accelerated',
-        h('span', { class: 'small' }, '   configured: ' + cfg)];
+        h('span', { class: 'small' }, '   configured: ' + cfg), fb];
     }
-    return cfg;
+    return fb ? [cfg, fb] : cfg;
   }
   function portList(v) {
     const ports = v.ports || [];
@@ -1629,6 +1726,33 @@
       p.owner ? '  (' + p.owner + ')' : '', ' ', exposureTag(p.lan)));
   }
 
+  // An appliance's screen: the browser view (VNC, the Screen tab) or a window
+  // on this PC (3D graphics, full speed). Saved, then the VM is restarted (it
+  // runs) or started (it does not): QEMU opens its screen at start only.
+  async function switchDisplay(v, to, b) {
+    const name = v.name, up = isUp(v);
+    const what = to === 'window' ? 'in a window on this PC (3D graphics, full speed)' : 'in the browser (Screen tab)';
+    if (up && !await openModal({
+      title: 'Restart "' + name + '" to show its screen ' + (to === 'window' ? 'in a window' : 'in the browser') + '?',
+      hint: 'The VM is shut down (ACPI power-off, like the power button) and started again with its screen ' + what + '. ' +
+        (to === 'window' ? 'The window opens on the PC that runs the manager; the browser view is off meanwhile.' : 'The window closes.'),
+      submitLabel: 'Restart',
+    })) return;
+    const undo = busyButton(b);
+    try {
+      const r = await post('/api/vm/settings', { name: name, display: to });
+      LOCAL_WRITE_AT = Date.now();
+      if (r.vm) { VMS.set(name, r.vm); if (name === CURRENT) fillSettings(r.vm, true); }
+    } catch (e) {
+      undo();
+      if (!e.auth) toast('Could not change the screen: ' + e.message, 'err');
+      return;
+    }
+    undo();
+    await runTask(up ? '/api/vm/restart' : '/api/vm/start', { name: name }, { btn: b });
+    pokePoll(0);
+  }
+
   // ---- settings form: dirty-tracked, sends only what changed (MNT-4) ----
   const SET_FIELDS = {
     mem: { sel: '#sMem', get: (el) => toInt(el.value), set: (el, x) => { el.value = x === null || x === undefined ? '' : String(x); } },
@@ -1638,17 +1762,23 @@
     autostart: { sel: '#sAuto', get: (el) => el.checked, set: (el, x) => { el.checked = !!x; } },
     ephemeral: { sel: '#sEph', get: (el) => el.checked, set: (el, x) => { el.checked = !!x; } },
     sshLan: { sel: '#sSshLan', get: (el) => el.checked, set: (el, x) => { el.checked = !!x; } },
+    // appliance VMs only
+    display: { sel: '#sDisplay', appliance: true, get: (el) => el.value, set: (el, x) => { el.value = x; } },
+    sshUser: { sel: '#sSshUser', appliance: true, get: (el) => el.value.trim(), set: (el, x) => { el.value = x; } },
   };
+  const fieldsFor = (v) => Object.keys(SET_FIELDS).filter((k) => !SET_FIELDS[k].appliance || isAppliance(v));
   let SET_ORIG = {};
   function serverVal(v, k) {
     if (k === 'note') return v.note || '';
     if (k === 'accel') return v.accel || 'auto';
     if (k === 'autostart' || k === 'ephemeral' || k === 'sshLan') return !!v[k];
+    if (k === 'display') return (v.appliance && v.appliance.display) || 'browser';
+    if (k === 'sshUser') return (v.appliance && v.appliance.sshUser) || 'root';
     return v[k];
   }
   function fillSettings(v, force) {
     syncAccelSelect(v);
-    for (const k of Object.keys(SET_FIELDS)) {
+    for (const k of fieldsFor(v)) {
       const f = SET_FIELDS[k], el = $(f.sel);
       const server = serverVal(v, k);
       if (force) { f.set(el, server); SET_ORIG[k] = server; continue; }
@@ -1708,7 +1838,7 @@
     const err = $('#sErr');
     const body = { name: name };
     let changed = 0;
-    for (const k of Object.keys(SET_FIELDS)) {
+    for (const k of fieldsFor(v)) {
       const val = SET_FIELDS[k].get($(SET_FIELDS[k].sel));
       if (val !== serverVal(v, k)) { body[k] = val; changed++; }
     }
@@ -1723,7 +1853,7 @@
       if (name !== CURRENT) return;
       if (r.vm) { VMS.set(name, r.vm); fillSettings(r.vm, true); }
       const restartNeeded = r.pendingRestart && r.vm && isUp(r.vm);
-      toast(restartNeeded ? 'Saved. Memory, vCPUs, acceleration and SSH exposure apply the next time the VM starts.' : 'Settings saved', 'ok');
+      toast(restartNeeded ? 'Saved. Memory, vCPUs, acceleration, SSH exposure and the screen apply the next time the VM starts (Restart now).' : 'Settings saved', 'ok');
       pokePoll(0);
     } catch (e) {
       if (!e.auth) showErr(err, e.message);
@@ -2506,7 +2636,12 @@
       this.updateButtons();
       this.fit();
       const body = { name: vm, kind: this.kind, cols: this.term.cols, rows: this.term.rows };
-      if (this.userSel) body.user = this.userSel.value;
+      const tv = VMS.get(vm);
+      if (this.kind === 'ssh' && isAppliance(tv)) {
+        // the guest's own account; the password goes to this one connection
+        body.user = $('#tApUser').value.trim() || (tv.appliance && tv.appliance.sshUser) || 'root';
+        if ($('#tApPass').value) body.password = $('#tApPass').value;
+      } else if (this.userSel) body.user = this.userSel.value;
       if (old && !old.ended) { old.ended = true; body.replace = old.id; }
       this.setStatus('Connecting...', 'busy');
       let r;
@@ -2684,7 +2819,162 @@
     }
   }
 
-  let sshView = null, serialView = null;
+  let sshView = null, serialView = null, screenView = null;
+
+  // ===========================================================================
+  // the VM screen (appliance VMs): noVNC through the manager's WebSocket relay
+  // ===========================================================================
+  // window.DevboxScreen comes from screen.js (an ES module loading noVNC);
+  // the connection is closed whenever the VM changes or the page goes away,
+  // like the terminals (UI-4). Keyboard input goes to the VM only while the
+  // screen has focus (click it).
+  class ScreenView {
+    constructor() {
+      this.conn = null;
+      this.name = null;
+      this.lastStatus = '';
+      this.mount = $('#svScreen');
+      $('#svConnect').addEventListener('click', () => { if (CURRENT) this.connect(CURRENT); });
+      $('#svDisconnect').addEventListener('click', () => this.disconnect(false));
+      $('#svScale').addEventListener('change', () => { if (this.conn) this.conn.setScale($('#svScale').checked); });
+      $('#svCad').addEventListener('click', () => {
+        if (this.conn) { this.conn.ctrlAltDel(); return; }
+        // the window view: through the monitor, like every key from here
+        if (CURRENT) post('/api/vm/keys', { name: CURRENT, keys: ['ctrl-alt-delete'] }).catch((e) => { if (!e.auth) toast('Could not send Ctrl+Alt+Del: ' + e.message, 'err'); });
+      });
+      // Paste: QEMU's screen has no clipboard a Windows guest can use, so the
+      // text is typed into the VM through the monitor (US keys, like Ctrl+Alt+Del)
+      $('#svPaste').addEventListener('click', () => this.paste());
+      this.mount.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'V' || e.key === 'v')) {
+          e.preventDefault(); e.stopPropagation(); this.paste();
+        }
+      }, true);
+      $('#svToBrowser').addEventListener('click', (e) => { const v = CURRENT ? VMS.get(CURRENT) : null; if (v) switchDisplay(v, 'browser', e.currentTarget); });
+      $('#svShot').addEventListener('click', () => this.screenshot());
+      $('#svText').addEventListener('click', (e) => this.asText(e.currentTarget));
+      $('#svFull').addEventListener('click', () => {
+        const w = $('#svWrap');
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else if (w.requestFullscreen) w.requestFullscreen().catch(() => {});
+      });
+    }
+    live() { return !!this.conn; }
+    setStatus(s) {
+      if (s === this.lastStatus) return;
+      this.lastStatus = s;
+      setText($('#svStatus'), s);
+    }
+    connect(name) {
+      if (!window.DevboxScreen) { toast('The screen viewer (noVNC) did not load - reload the page', 'err'); return; }
+      const v = VMS.get(name);
+      if (!v || !v.screen) { this.setStatus('The VM is not running'); return; }
+      this.disconnect(true);
+      this.name = name;
+      this.setStatus('Connecting...');
+      try {
+        this.conn = window.DevboxScreen.open(this.mount, {
+          name: name, token: TOKEN, scale: $('#svScale').checked,
+          onStatus: (s) => { this.setStatus(s === 'connected' ? 'Connected - click the screen to type' : s); this.updateButtons(); },
+          onDisconnect: (clean) => {
+            const was = this.conn;
+            this.conn = null;
+            this.setStatus(clean ? 'Disconnected' : 'Connection lost' + (VMS.get(name) && !VMS.get(name).screen ? ' - the VM stopped' : ''));
+            this.updateButtons();
+            if (was) setChildren(this.mount);
+          },
+        });
+      } catch (e) { this.conn = null; this.setStatus('Could not open the screen: ' + (e && e.message)); }
+      this.updateButtons();
+    }
+    disconnect(quiet) {
+      const c = this.conn;
+      this.conn = null;
+      if (c) { c.close(); setChildren(this.mount); }
+      if (!quiet) this.setStatus('Disconnected');
+      else if (c) this.setStatus('Not connected');
+      this.updateButtons();
+    }
+    shown() {
+      const v = CURRENT ? VMS.get(CURRENT) : null;
+      if (v && v.screen && !this.conn) this.connect(CURRENT);
+      this.updateButtons();
+    }
+    async screenshot() {
+      if (!CURRENT) return;
+      try {
+        const r = await fetch('/api/vm/screenshot?name=' + encodeURIComponent(CURRENT), { headers: { 'X-DevBox-Token': TOKEN || '' } });
+        if (!r.ok) { let j = null; try { j = await r.json(); } catch (e) {} throw new Error((j && j.error) || ('HTTP ' + r.status)); }
+        const blob = await r.blob();
+        const a = h('a', { href: URL.createObjectURL(blob), download: CURRENT + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png' });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) { toast('Screenshot failed: ' + e.message, 'err'); }
+    }
+    // Paste: this PC's clipboard typed straight into the VM, where its cursor
+    // is, in pieces of 256 characters (the keys API's limit). No box: it may
+    // hold a password. Only US-keyboard characters can be typed, and the guest
+    // must have its English layout selected. The text is never shown or kept.
+    async paste() {
+      if (!CURRENT || this.pasting) return;
+      const name = CURRENT;
+      let text = '';
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('this browser cannot read the clipboard');
+        text = await navigator.clipboard.readText();
+      } catch (e) {
+        toast('Could not read the clipboard - allow "Clipboard" for this page (the icon left of the address), then press Paste again', 'err');
+        return;
+      } finally { setTimeout(() => this.mount.focus({ preventScroll: true }), 0); }
+      if (!text) { toast('The clipboard is empty', 'err'); return; }
+      const pieces = [];
+      for (let i = 0; i < text.length; i += 256) pieces.push(text.slice(i, i + 256));
+      this.pasting = true;
+      $('#svPaste').disabled = true;
+      try {
+        for (const p of pieces) await post('/api/vm/keys', { name: name, text: p, delayMs: 50 });
+        toast('Typed ' + text.length + ' characters into ' + name, 'ok');
+      } catch (e) { if (!e.auth) toast('Paste failed: ' + e.message, 'err'); }
+      finally { this.pasting = false; this.updateButtons(); }
+    }
+    // the screen read by OCR (Windows): shown in a dialog, copyable
+    async asText(b) {
+      if (!CURRENT) return;
+      const name = CURRENT;
+      const undo = busyButton(b);
+      let r;
+      try { r = await api('/api/vm/screen-text?name=' + encodeURIComponent(name)); }
+      catch (e) { toast('Screen as text failed: ' + e.message, 'err'); return; }
+      finally { undo(); }   // the spinner stops when the text is there, not when the dialog closes
+      const text = r.text || '(no text recognised on the screen)';
+      openModal({
+        title: 'Screen of "' + name + '" as text',
+        hint: 'Read by the OCR built into Windows in ' + r.ms + ' ms - expect small slips (u for v, @ for 0).',
+        content: h('pre', { tabindex: '0' }, text),
+        submitLabel: 'Copy', cancelLabel: 'Close', wide: true,
+        onSubmit: () => { copyText(text, 'the screen text'); return true; },
+      });
+    }
+    updateButtons() {
+      const v = CURRENT ? VMS.get(CURRENT) : null;
+      const can = !!(v && v.screen);
+      // shown in a window on this PC: no browser view, but keys, screenshot and text
+      const win = !!(v && v.window);
+      $('#svWindowNote').hidden = !win;
+      $('#svWrap').hidden = win;
+      if (win) setText($('#svWindowTitle'), 'QEMU (' + v.name + ')');
+      $('#svToBrowser').disabled = !!(v && v.busy);
+      $('#svText').disabled = !(can || win);
+      $('#svConnect').disabled = !can || !!this.conn;
+      $('#svDisconnect').disabled = !this.conn;
+      $('#svCad').disabled = !(this.conn || win);
+      $('#svPaste').disabled = !!this.pasting || !(this.conn || win);
+      $('#svFull').disabled = !this.conn;
+      $('#svShot').disabled = !(can || win);
+      if (win && !this.conn) this.setStatus('The screen is a window on this PC');
+      else if (!can && !this.conn) this.setStatus(v && v.status === 'booting' ? 'Starting...' : 'The VM is not running');
+    }
+  }
 
   // ---- serial log viewer (UI-16) ----
   const LOGVIEW = { open: false, timer: null, busy: false };
@@ -4398,6 +4688,89 @@
   }
 
   // ===========================================================================
+  // Android apps (lib/android.js; the card is hidden without android-runner)
+  // ===========================================================================
+  const AND = { busy: false, last: 0, state: null, apps: [], appsKey: '', key: '', err: null };
+  const AND_EVERY = 8000; // each look runs a program
+  async function loadAndroid(force) {
+    if (document.hidden || AUTH_NEEDED) return;
+    if (AND.busy || (!force && Date.now() - AND.last < (AND.state && !AND.state.available ? 60000 : AND_EVERY))) return;
+    AND.busy = true;
+    AND.last = Date.now();
+    try {
+      const s = await api('/api/android' + (AND.appsKey ? '?apps=' + encodeURIComponent(AND.appsKey) : ''));
+      AND.state = s;
+      AND.err = null;
+      if (Array.isArray(s.apps)) { AND.apps = s.apps; AND.appsKey = s.appsKey; }
+    } catch (e) {
+      if (e.auth || e.network) return;
+      if (notImpl(e)) AND.state = { available: false };
+      else AND.err = e.message;
+    } finally {
+      AND.busy = false;
+    }
+    renderAndroid();
+  }
+  function renderAndroid() {
+    const s = AND.state;
+    $('#andCard').hidden = !(s && (s.available || s.reason));
+    if ($('#andCard').hidden) return;
+    const all = $('#andSystem').checked;
+    const task = TASKS.running.find((t) => String(t.kind).startsWith('android-')); // one at a time
+    const key = JSON.stringify([s.available, s.reason, s.running, s.booted, AND.appsKey, all, AND.err, task && task.id]);
+    if (key === AND.key) return;
+    AND.key = key;
+    const state = $('#andState');
+    setText(state, !s.available ? 'not found' : task ? task.title + '...' : (s.booted ? 'Android is on' : (s.running ? 'Android is starting' : 'Android is off')));
+    state.className = 'tag' + (task ? ' warn' : (s.booted ? ' ok' : (s.running ? ' warn' : '')));
+    $('#andPhone').disabled = !s.available || s.running || !!task;
+    $('#andPhone').title = s.running ? 'Android is on in the background for its apps. Switch it off first to see the whole phone.'
+      : 'The whole phone in a window of its own: settings, files, notifications';
+    $('#andOff').disabled = !s.available || !s.booted || !!task;
+    $('#andInstall').disabled = !s.available || !!task;
+    const box = $('#andList');
+    if (!s.available || AND.err) { setChildren(box, h('div', { class: 'empty' }, AND.err || 'android-runner was ' + s.reason)); return; }
+    const list = AND.apps.filter((a) => all || !a.system);
+    if (!list.length) {
+      setChildren(box, h('div', { class: 'empty' }, AND.apps.length ? 'No apps installed yet: install one below, or show the ones that came with Android.'
+        : 'No list of apps yet: Android has not been on.'));
+      return;
+    }
+    keepFocusIn(box, () => setChildren(box, list.map((a) => androidApp(a, !!task))));
+  }
+  function androidApp(a, busy) {
+    const act = (path) => (b) => runTask(path, { package: a.package }, { btn: b }).then(() => loadAndroid(true));
+    return h('div', { class: 'app' },
+      h('img', { src: a.icon, alt: '', width: '40', height: '40' }),
+      h('div', { class: 'appname' }, h('b', null, a.label), h('div', { class: 'small mono breakall' }, a.package + (a.version ? ' ' + a.version : ''))),
+      h('div', { class: 'btns' },
+        btn('Open', 'sm primary', { fk: 'ao' + a.package, disabled: busy, aria: 'Open ' + a.label, onClick: act('/api/android/open') }),
+        btn(a.shortcut ? 'Remove from Start menu' : 'Add to Start menu', 'sm', { fk: 'as' + a.package, aria: (a.shortcut ? 'Remove ' + a.label + ' from' : 'Add ' + a.label + ' to') + ' the Start menu', onClick: (b) => androidShortcut(b, a) }),
+        a.system ? null : btn('Uninstall', 'sm danger-outline', { fk: 'au' + a.package, disabled: busy, aria: 'Uninstall ' + a.label, onClick: (b) => androidUninstall(b, a) })));
+  }
+  async function androidShortcut(b, a) {
+    const undo = busyButton(b);
+    try {
+      await post('/api/android/shortcut', { package: a.package, remove: !!a.shortcut });
+      toast(a.label + (a.shortcut ? ' is no longer in the Start menu' : ' is in the Start menu, in the group Android apps'), 'ok');
+    } catch (e) { toastError(e); } finally {
+      undo();
+      loadAndroid(true);
+    }
+  }
+  async function androidUninstall(b, a) {
+    if (!await confirmDialog('Uninstall ' + a.label + '?', 'The app and everything it has saved on the Android phone are deleted.', 'Uninstall')) return;
+    runTask('/api/android/uninstall', { package: a.package }, { btn: b }).then(() => loadAndroid(true));
+  }
+  function androidInstall(b) {
+    const err = $('#andErr');
+    hideErr(err);
+    runTask('/api/android/install', { file: $('#andFile').value }, {
+      btn: b, onAccepted: () => { $('#andFile').value = ''; }, onError: (e) => showErr(err, e.message, $('#andFile')),
+    }).then(() => loadAndroid(true));
+  }
+
+  // ===========================================================================
   // Volumes (named, persistent; inside the Containers card)
   // ===========================================================================
   const VOL = { busy: false, last: 0, data: null, key: '', na: false, err: null };
@@ -4486,6 +4859,7 @@
     loadImages(false);
     loadVolumes(false);
   }, 15000);
+  setInterval(() => loadAndroid(false), AND_EVERY);
 
   // ===========================================================================
   // global settings (gear): acceleration, default exposure, data folder, MCP
@@ -4710,6 +5084,9 @@
     onClick('#btnCleanTemp', deleteTempVms);
     onClick('#nwGo', createVm);
     on('#nwName', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#nwGo').click(); } });
+    onClick('#apGo', createAppliance);
+    $('#apProfile').addEventListener('change', applyProfile);
+    on('#apSource', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#apGo').click(); } });
 
     // remember which defaults the user has overridden (never overwrite those)
     const touch = (e) => { if (e.target && e.target.dataset) e.target.dataset.touched = '1'; };
@@ -4724,8 +5101,19 @@
     onClick('#ovStop', (b) => runTask('/api/vm/stop', { name: CURRENT }, { btn: b }));
     onClick('#ovRestart', (b) => runTask('/api/vm/restart', { name: CURRENT }, { btn: b }));
     onClick('#ovForce', forceStop);
-    onClick('#ovTerminal', () => { showTab('terminal'); if (!sshView.live()) sshView.connect(CURRENT); });
+    onClick('#ovTerminal', () => {
+      if (isAppliance(VMS.get(CURRENT))) { showTab('screen'); return; }
+      showTab('terminal'); if (!sshView.live()) sshView.connect(CURRENT);
+    });
+    onClick('#ovEject', async (b) => {
+      if (!await confirmDialog('Remove the installation media of "' + CURRENT + '"?', 'The installer (ISO or image) is detached; the VM boots from its own disk from now on. Do this once the OS is installed.', 'Remove media')) return;
+      runTask('/api/vm/eject', { name: CURRENT }, { btn: b });
+    });
     onClick('#ovCopySsh', () => { const v = VMS.get(CURRENT); if (v && v.sshCommand) copyText(v.sshCommand, 'the SSH command'); });
+    onClick('#ovDisplay', (b) => {
+      const v = VMS.get(CURRENT);
+      if (v && isAppliance(v)) switchDisplay(v, v.appliance && v.appliance.display === 'window' ? 'browser' : 'window', b);
+    });
     onClick('#ovForget', () => forgetVm(CURRENT));
     onClick('#sSave', saveSettings);
     onClick('#sRestartNow', (b) => runTask('/api/vm/restart', { name: CURRENT }, { btn: b }));
@@ -4760,7 +5148,8 @@
     serialView = new TermView({ kind: 'serial', mount: '#scTerm', status: '#scStatus', connect: '#scConnect', disconnect: '#scDisconnect' });
     onClick('#scLogToggle', toggleLogView);
     onClick('#scLogDownload', downloadLog);
-    window.addEventListener('pagehide', () => { sshView.abandon(); serialView.abandon(); clogStop(); });
+    screenView = new ScreenView();
+    window.addEventListener('pagehide', () => { sshView.abandon(); serialView.abandon(); screenView.disconnect(true); clogStop(); });
 
     // shared folders (VM settings)
     onClick('#shBrowse', () => browseInto($('#shHost')));
@@ -4812,6 +5201,10 @@
     // images
     on('#imgDetails', 'toggle', () => loadImages(true));
     onClick('#imgRefresh', () => loadImages(true));
+    onClick('#andPhone', (b) => runTask('/api/android/start', {}, { btn: b }).then(() => loadAndroid(true)));
+    onClick('#andOff', (b) => runTask('/api/android/stop', {}, { btn: b }).then(() => loadAndroid(true)));
+    onClick('#andInstall', androidInstall);
+    $('#andSystem').addEventListener('change', renderAndroid);
     onClick('#imgPrune', pruneImages);
     onClick('#imgPullGo', pullImageCache);
     on('#imgPullRef', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#imgPullGo').click(); } });

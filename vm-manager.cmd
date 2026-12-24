@@ -10,6 +10,10 @@ REM    --port <n>   --data <dir>   --no-open   --help
 REM ============================================================
 setlocal
 title devbox VM Manager
+REM Run from this folder: started from Explorer or a shortcut the folder can be C:\Windows\System32,
+REM whose "en-US" folder QEMU then opens instead of its "en-us" keymap ("Could not open 'en-us':
+REM Permission denied", every screen VM failed to start - 2026-12-18).
+cd /d "%~dp0"
 
 REM Find node: PATH first, then the usual install locations.
 set "NODE="

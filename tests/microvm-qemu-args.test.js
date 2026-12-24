@@ -96,9 +96,20 @@ test('hostcpu: whpxCpuModel and parseTscKhz', () => {
   assert.strictEqual(hostcpu.whpxCpuModel({ ssse3: true, sse42: false }), null);
   assert.strictEqual(hostcpu.whpxCpuModel({ ssse3: true, sse41: true, sse42: true }), 'qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt');
   const full = hostcpu.whpxCpuModel({ ssse3: true, sse41: true, sse42: true, avx2: true, rdrand: true });
-  assert.ok(full.includes('+avx') && full.includes('+aes') && full.includes('+xsave') && full.endsWith('+rdrand'));
+  assert.ok(full.includes('+aes') && full.endsWith('+rdrand'));
+  assert.doesNotMatch(full, /xsave|avx|fma|f16c/, 'XSAVE shown to Linux panicked it under WHPX: only a probe may choose it');
   const log = '[0.009] tsc: Detected 2299.109 MHz processor\n[1.47] tsc: Refined TSC clocksource calibration: 2298.666 MHz\n';
   assert.strictEqual(hostcpu.parseTscKhz(log), 2298666, 'the refined value wins');
   assert.strictEqual(hostcpu.parseTscKhz('tsc: Detected 2298.7 MHz processor'), 2298700);
   assert.strictEqual(hostcpu.parseTscKhz('nothing'), null);
+});
+
+test('whpxOpts (the host probe\'s): "" is QEMU\'s own defaults, a value is passed as is; absent keeps the old kernel-irqchip', () => {
+  const base = { machine: 'q35', accel: 'whpx', kernel: 'k', accelFallback: false };
+  assert.deepStrictEqual(valuesOf(buildQemuArgs(Object.assign({ whpxOpts: '' }, base)), '-accel'), ['whpx']);
+  assert.deepStrictEqual(valuesOf(buildQemuArgs(Object.assign({ whpxOpts: 'kernel-irqchip=off' }, base)), '-accel'), ['whpx,kernel-irqchip=off']);
+  assert.deepStrictEqual(valuesOf(buildQemuArgs(base), '-accel'), ['whpx,kernel-irqchip=off']);
+  // the probe's CPU model goes through untouched; no CPU model = QEMU's default
+  assert.deepStrictEqual(valuesOf(buildQemuArgs(Object.assign({ whpxOpts: '', cpu: 'host,-xsave,-avx' }, base)), '-cpu'), ['host,-xsave,-avx']);
+  assert.deepStrictEqual(valuesOf(buildQemuArgs(Object.assign({ whpxOpts: '' }, base)), '-cpu'), []);
 });

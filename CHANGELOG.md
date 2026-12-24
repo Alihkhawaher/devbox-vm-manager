@@ -1,5 +1,222 @@
 # Changelog
 
+## 2.5.0
+
+- **Android apps** (Windows, optional): with android-runner on this PC, the
+  dashboard lists the apps of its Android phone with their icons. Open one in a
+  window of its own, add it to the Start menu, uninstall it, install an `.apk`,
+  show the whole phone or switch it off. Without android-runner the card is not
+  shown. New key in `config.json`: `androidRunner`.
+
+## 2.4.2
+
+- **Each PC keeps its own measurements.** With the data folder synced between
+  two PCs, the host probe's result and the clock rate were one file for both:
+  the PC that hadn't been probed last ran without a probe, on a CPU model that
+  makes every Linux panic in `fpstate_reset`, or with the other PC's clock. Now
+  `host-probe.<pc>.json` and `kernel/host.<pc>.json`; an older `host-probe.json`
+  still counts on the PC it was measured on.
+- **A PC that hasn't been probed is safe too**: its CPU model no longer shows
+  XSAVE and the AVX family. Where they work, the probe still finds and uses them.
+
+## 2.4.1
+
+- **Paste into the VM screen** (Screen tab: Paste button, or Ctrl+Shift+V on the
+  screen): QEMU's screen gives a Windows guest no clipboard, so this PC's
+  clipboard is typed straight into the VM on US keys (no box: it may hold a password).
+- QEMU starts in its own folder: a manager opened from Explorer worked in
+  `C:\Windows\System32`, whose `en-US` folder QEMU opened instead of its `en-us`
+  keymap, and every screen VM failed to start.
+
+## 2.4.0
+
+- **Windows 11 profile for appliance VMs** (create card, `profile` in
+  `POST /api/vm/create-appliance` and `create_appliance_vm`): Windows 11 runs
+  with hardware acceleration and several vCPUs on a Windows 10 host. Three
+  faults of QEMU 11.1 under WHPX were in the way, each found by test boots: a
+  freeze at the first spinner (`pic=off`), a blue screen from UMIP shown by
+  `-cpu host` (`-cpu Nehalem`), and guest restarts that never come back (QEMU
+  ends at a restart and the manager starts it again). README "Windows 11".
+- **Setup files**: the `autounattend.xml` and `$WinPEDriver$` of a setup stick
+  are copied and shown to Windows Setup as a USB stick.
+
+## 2.3.2
+
+- **One data folder, whatever name it is reached by.** The MCP server and the
+  manager recognise "the manager for this data folder" by a hash of its path
+  (`rootId`), and that hash used the path exactly as written. On a PC where the
+  folder is reached through a junction (`D:\Work` -> `C:\work`), the MCP
+  server - registered with one name - and a manager started from the app - which
+  Node runs from the real path - got different ids, so the MCP server started a
+  second manager on the same data. `rootId` now hashes the real folder (junctions and symlinks resolved,
+  true case; a part that does not exist yet is kept under its nearest existing
+  parent's real path), and the client's start-once guard and port hint compare
+  by `rootId` too. Nothing changes where no junction is involved.
+
+## 2.3.1
+
+- **Type text into a VM**: `POST /api/vm/keys` and the MCP tool `send_keys`
+  take `text` (at most 256 characters, plain ASCII on a US keyboard layout,
+  `\n` = Enter), typed before the `keys`. Made while installing Debian 13
+  unattended: the preseed address was typed into GRUB's boot line
+  (`auto=true priority=critical url=http://10.0.2.2:<port>/preseed.cfg`), and
+  the installer took it from there. A character a US keyboard cannot type is
+  a 400.
+- Learned on Windows (QEMU 11.1, ANGLE): a Linux desktop under Xorg cannot use
+  the 3D window - glamor's first texture upload fails in the host's virgl
+  (`COPY_TRANSFER3D: 22` after GL error 1282), whatever `VIRGL_DEBUG` says, so
+  Xorg's picture is garbage. Kodi (OpenGL ES straight on GBM) works. Desktop
+  guests run in the browser view, where Mesa draws in software (llvmpipe).
+
+## 2.3.0
+
+**Appliance VMs: a window with 3D graphics at full speed, and SSH to the
+guest's own server.**
+
+- **Screen: in the browser or in a window on this PC.** An appliance VM has a
+  new setting `display` (create card, Settings, `POST /api/vm/settings`,
+  `create_appliance_vm`, `start_vm(display=...)`). `window` opens the screen
+  as a QEMU window on the PC that runs the manager with the 3D GPU
+  `virtio-vga-gl`: the guest's OpenGL runs on this PC's graphics card through
+  virgl. Kodi needs it (LibreELEC has no software OpenGL: on a plain VGA it
+  stops with "failed to initialize egl"). The Overview's **Open in a window
+  (3D, full speed)** / **Show in the browser** saves the setting and restarts
+  (or starts) the VM. The window display is chosen from what the QEMU build
+  offers (`-device help`, `-display help`): GTK with OpenGL ES on Windows, GTK
+  or SDL in a desktop session on Linux, Cocoa without 3D on macOS. QEMU passes
+  the window's size to the guest as its screen size, and GTK opens the window
+  at the firmware's 640x480 (Kodi came up at 640x480), so on Windows the
+  manager sizes the new window right after the start (1280x800 for the
+  picture, at most 90 % of the screen): Kodi then drew at 1321x825 in a
+  1321-pixel-wide window. Zoom-to-fit scales the picture when the window is
+  resized later. Closing the window does not stop the VM (its close button is
+  off: it would cut the guest's power).
+- **Why 3D cannot be shown in the browser on Windows**: QEMU passes GL frames
+  to VNC only through `egl-headless`, which allocates its copy texture as RGBA
+  filled with BGRA data - accepted by desktop OpenGL, refused by OpenGL ES,
+  which is what QEMU has on Windows (ANGLE). The VNC picture stayed black
+  under ANGLE's Direct3D 11 and 9 back-ends while Kodi drew correctly in the
+  guest and in a GTK window; ANGLE's Vulkan back-end crashed QEMU and its
+  OpenGL back-end needs a WGL extension the AMD driver lacks. QEMU also
+  refuses VNC next to a GL window.
+- **Screenshots, Screen as text and keys of a VM in a window**:
+  `lib/wincap.js` + `lib/assets/window-helper.ps1` capture QEMU's window
+  (PrintWindow with full content: GL included, covered windows too; a
+  minimized one is restored without the focus and minimized again) as the
+  PPM QEMU's screendump writes, so screenshot and OCR work as before (about a
+  second per picture, Windows only). Keys go through the monitor in both
+  views. The WebSocket relay answers 409 `IN_WINDOW`.
+- **SSH to an appliance**: its SSH port is now forwarded to the guest's port
+  22 (this PC only, or the LAN), the Overview shows `ssh -p <port>
+  <user>@127.0.0.1` with **Copy SSH command**, and the **Terminal** tab logs in
+  with the guest's own account (`sshUser`, default root) and a password typed
+  above it. The manager's key is offered first; the password reaches ssh
+  only through `SSH_ASKPASS` (`lib/assets/askpass.js`: a one-time file in the
+  private run folder, printed once and deleted; gone after 60 s anyway), is
+  never stored, and lives in memory only while the session does (resizes log
+  in again). Without a password: key only, batch mode. A guest without `stty`
+  (LibreELEC) gets the terminal size as `COLUMNS`/`LINES`.
+- Tested on Windows 10 with QEMU 11.1, WHPX and a Radeon RX 550: LibreELEC
+  12.2.1's Kodi in a window with 3D (`GL_RENDERER = virgl (ANGLE (AMD, Radeon
+  (TM) RX 550 ... Direct3D...))`), its first-run wizard driven through
+  `send_keys` and Screen as text on the captured window, SSH switched on
+  there, and the Terminal tab logged in as root with the password. Kodi's
+  VA-API probe is refused by the host (`CREATE_VIDEO_BUFFER: 22`) but only
+  breaks that probe's own GPU context.
+- Tests: `tests/appliance-window.test.js` (window display choice, QEMU
+  arguments, settings, guest SSH arguments, the askpass helper, sessions,
+  screen routing; `WINCAP_E2E=1` captures and sizes a real window).
+
+## 2.2.0
+
+**Appliance VMs: boot any operating-system image with a screen - and a probe
+that finds how this PC really runs VMs best.**
+
+### Probe this PC (hardware acceleration helps, it is never required)
+
+- **The host probe** (`lib/hostprobe.js`; Setup card **Probe this PC**,
+  `POST /api/host/probe`, MCP `probe_host`; setup runs it once) boots the
+  microVM kernel on q35 with 2 vCPUs under each candidate setting and runs a
+  self-check inside (CPU flags, two parallel floating-point jobs, a checksum).
+  The first candidate that passes - the host CPU, the host CPU without
+  XSAVE/AVX, the old flag model, x86-64-v2, then the Hyper-V LAPIC and
+  irqchip variants, QEMU's default model, and TCG as the reference - is used
+  by every VM, appliance and container whose accelerator is automatic. The
+  result is keyed to the QEMU version, CPU and OS build.
+- Found with it on a Windows 10 laptop with QEMU 11.1: the WHPX CPU model this
+  manager used (qemu64 + the AVX/XSAVE family) made every Linux guest panic in
+  `fpstate_reset` 0.3 s into its boot, so VMs froze and the microVM
+  calibration never finished; with XSAVE hidden, WHPX boots the same test
+  guest about 13x faster than TCG.
+- **Hypervisor faults**: QEMU 11.1 pauses a VM whose guest hit a fatal WHPX
+  fault (QEMU stays alive - nothing looked wrong but a frozen screen); older
+  QEMU exits. The status poll now checks `info status` for WHPX VMs (at most
+  every 10 s) and the exit log; an automatic VM is restarted under TCG at once
+  and keeps `accelFallback` (shown on its Overview) until an accelerator is
+  chosen in its Settings. The appliance-only "force TCG" rule of 2.2's first
+  draft is gone: the probe replaces it.
+- WHPX accelerator options: with a probe, plain `-accel whpx` (QEMU 11.1
+  tunes kernel-irqchip per Windows version itself) unless the probe chose
+  otherwise; without one, the old `kernel-irqchip=off`.
+- **The accelerator in use is QEMU's own answer**: QEMU 11.1 no longer prints
+  "Windows Hypervisor Platform accelerator is operational", so every WHPX VM
+  was recorded and shown as TCG ("whpx was not usable"), and every WHPX
+  container got a false "fell back to TCG" warning. VMs and containers now ask
+  the monitor `info accelerators` (the active one is bracketed: `qtest tcg
+  [whpx]`); the log check stays for QEMU builds without that command.
+- Measured after the probe on the same laptop: LibreELEC's splash in ~25 s
+  under WHPX (about 3 min under TCG), a new Alpine VM to SSH in 19 s, an Alpine
+  container in ~4 s end to end.
+
+### Appliance VMs
+
+- **Create an appliance VM** (a new card in the GUI, `POST /api/vm/create-appliance`,
+  MCP `create_appliance_vm`): a `.img`, `.img.gz`, `.qcow2` disk image or a
+  `.iso` installer, from a file on this PC or an https:// URL (downloaded once
+  into `<data>/appliances/downloads`, checked against a sha256 when given, and
+  reused). The image is converted to the VM's qcow2 disk and grown to the
+  chosen size; an ISO stays attached as a CD-ROM beside an empty disk until
+  **Remove CD-ROM** (`POST /api/vm/eject`), and a disk image marked as
+  **installation media** (`install`) stays a second bootable disk beside an
+  empty one in the same way. UEFI by default, with the edk2
+  firmware that ships inside the QEMU package (a private variable store per
+  VM); BIOS on request. virtio or SATA disk bus, a sound card that plays on
+  this PC's speakers, an absolute-position USB tablet for the mouse. The
+  first use was LibreELEC (Kodi) tried out before going on a mini PC.
+- **Screen tab**: the VM's display in the browser (noVNC, vendored under
+  `public/vendor/novnc`, MPL 2.0), with keyboard, mouse, fit-to-window,
+  Ctrl+Alt+Del, full screen and **Save screenshot**. QEMU's VNC server binds
+  the VM's private endpoint only (the same unguessable 127.x.y.z as its
+  monitor on Windows); the manager relays it to the browser over its own
+  WebSocket route `GET /api/vm/screen` (token, Host and Origin checked like
+  every request) through `lib/ws.js`, a small RFC 6455 server written on the
+  standard library. Nothing listens for the screen anywhere else.
+- For Claude: `screenshot_vm` (QEMU's `screendump`, turned into a PNG by
+  `lib/png.js`, saved under `<data>/screenshots`) and `send_keys` (QEMU
+  `sendkey` names), so it can look at the screen it is testing and drive it.
+  `GET /api/vm/screenshot?name=` and `POST /api/vm/keys` for everyone else.
+- **Screen as text** (Windows): `GET /api/vm/screen-text`, the MCP tools
+  `screen_text` and `wait_for_text`, `send_keys wait_for`, and a **Screen as
+  text** button on the Screen tab. Windows' own OCR engine (Windows.Media.Ocr)
+  in one persistent PowerShell 5.1 helper (`lib/ocr.js`,
+  `lib/assets/ocr-helper.ps1`): 0.1-0.6 s per screen, screens up to 2000 px
+  enlarged 2x first, phrase matching by edit distance that tolerates OCR's
+  slips. Driving LibreELEC's installer by waiting for its dialogs' words
+  instead of for a still picture removes 30-100 s of waiting per step. 501
+  `OCR_UNAVAILABLE` elsewhere; the screenshot is unaffected.
+- Appliance VMs have no SSH: the status is "running" as soon as the screen
+  answers, Stop sends an ACPI power-off, the Terminal and Docker tabs are
+  hidden for them, and their SSH port number is never forwarded (it only
+  keeps the MAC unique). Snapshots, resize, compact, delete work as before;
+  freezing one into a template is refused (templates are Alpine sandboxes).
+- `connect-src` in the CSP names this origin's `ws://` form so the relay is
+  allowed; `img-src` allows `blob:` for the saved screenshot.
+- An appliance on a PC whose WHPX starts but never runs a guest (the microVM
+  setup's calibration boot "did not finish under whpx") is run under TCG with
+  QEMU's `max` CPU instead of the silent fallback with the WHPX CPU model,
+  on which LibreELEC 12's kernel panics. `send_keys` / `POST /api/vm/keys`
+  take `delayMs` for prompts that drop fast keys.
+
 ## 2.1.0
 
 **Containers run from a disk now, so they need about 128 MB of RAM whatever

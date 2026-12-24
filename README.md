@@ -25,7 +25,7 @@ with Docker inside. Folders of this PC can be **shared live** with both. An
 - **Live shared folders**: a folder of this PC appears inside a VM or a
   container, both ways, with nothing to install and no copying
   ([details](#shared-folders-live)).
-- **Claude integration**: 31 MCP tools. Claude can run images, create VMs,
+- **Claude integration**: 38 MCP tools. Claude can run images, create VMs,
   run commands in them, move files, share folders and clean up after itself
   ([details](#claude-integration-mcp)).
 - **Your ports stay on this PC**: every published port listens on 127.0.0.1
@@ -231,6 +231,8 @@ Keys:
     Automatic prefers a Docker VM. The default is 2048 MB or half of the
     largest VM memory, whichever is smaller.
   - `alpineMirror`: where the kernel packages come from (https only).
+- `androidRunner`: the folder of android-runner, for the
+  [Android apps](#android-apps) card;
 - the [light profile](#the-light-profile) and the engine defaults. **Settings**
   (the gear) writes these for you; a key you set yourself always beats the
   profile:
@@ -951,6 +953,8 @@ From top to bottom:
   real sshd answered, not just that QEMU exists. Badges: **temporary** (removed
   by **Delete all temporary VMs**), **Claude** (created through MCP),
   **autostart**, **restart pending**. Click a VM to open its tabs.
+- **Android apps**: only with android-runner on this PC, see
+  [Android apps](#android-apps).
 - **Create a VM**: name, memory, vCPUs, template, "Start it right away",
   "Temporary VM".
 - **Settings** (gear, top right): acceleration (automatic or a fixed choice,
@@ -965,21 +969,188 @@ From top to bottom:
 
 | Tab | What it does |
 |---|---|
-| **Overview** | status, the exact `ssh` command, acceleration in use, memory/vCPUs, disk (actual and virtual size), template, port forwards with links, uptime, and the last error with QEMU's own words and the console tail. Start, Stop, Restart, Force stop, Open terminal, Copy SSH command. |
-| **Settings** | memory, vCPUs, acceleration, note, autostart, temporary, SSH reachable from LAN; the port-forward editor; **Shared folders** (folder picker, path in the VM, read-only, status); disk resize, grow filesystem, compact; snapshots; freeze into a template; reset to template; delete |
+| **Overview** | status, the exact `ssh` command, acceleration in use, memory/vCPUs, disk (actual and virtual size), template, port forwards with links, uptime, and the last error with QEMU's own words and the console tail. Start, Stop, Restart, Force stop, Open terminal, Copy SSH command; for an appliance also **Open in a window (3D, full speed)** / **Show in the browser**. |
+| **Settings** | memory, vCPUs, acceleration, note, autostart, temporary, SSH reachable from LAN (an appliance also: **Screen** - browser or window - and its **SSH user**); the port-forward editor; **Shared folders** (folder picker, path in the VM, read-only, status); disk resize, grow filesystem, compact; snapshots; freeze into a template; reset to template; delete |
 | **Docker** | install/start Docker; containers (start, stop, restart, logs, remove) with links to their forwards; images (pull, remove); deploy an image automatically; run a container; compose projects |
 | **Network** | every forward of every VM and container: port on this PC, owner, what it is, port inside, who can reach it (this PC / LAN), listening or not, owning process, conflicts, and "restart to apply" where QEMU still listens the old way |
-| **Terminal** | an interactive root (or `dev`) shell in the browser (xterm.js over `ssh -tt`) that follows the window size. Switching VM, closing the panel or closing the browser tab ends the ssh client; a session nobody watches is closed after 60 s; a brief disconnect reconnects and replays what was missed. The VM itself is never affected. |
+| **Terminal** | an interactive root (or `dev`) shell in the browser (xterm.js over `ssh -tt`) that follows the window size. For an appliance: the guest's own SSH server, with its account and a password typed above the terminal (see [Appliance VMs](#appliance-vms-any-os-with-a-screen)). Switching VM, closing the panel or closing the browser tab ends the ssh client; a session nobody watches is closed after 60 s; a brief disconnect reconnects and replays what was missed. The VM itself is never affected. |
 | **Serial console** | the VM's own root console: it works while the VM boots and when SSH or networking is broken. Plus the boot log (view or download). One serial connection at a time. |
+| **Screen** | appliance VMs only (see [Appliance VMs](#appliance-vms-any-os-with-a-screen)): the VM's display in the browser - keyboard, mouse, fit to window, Ctrl+Alt+Del, full screen, Save screenshot, Screen as text (OCR, Windows). A VM shown in a window on this PC says so here; Ctrl+Alt+Del, Save screenshot and Screen as text still work. An appliance has no Docker tab. |
 
-Deep links: `/?vm=<name>&tab=overview|settings|docker|network|terminal|serial`
+Deep links: `/?vm=<name>&tab=overview|settings|docker|network|terminal|serial|screen`
 (and the v1 form `/?console=<name>`, which opens the terminal).
 
+### Appliance VMs: any OS with a screen
+
+The **Create an appliance VM** card boots any operating-system image with a
+screen: a `.img`, `.img.gz`, `.qcow2` disk image or a `.iso` installer, from a
+file on this PC or an https:// link. It was made to try LibreELEC (Kodi)
+before putting it on a mini PC; it fits router or NAS firmware, rescue systems
+and installers just as well. The screen is in the browser or in a window on
+this PC with 3D graphics; SSH reaches the guest's own server when it runs one.
+
+- **Image**: a link is downloaded once into `<data>/appliances/downloads/`
+  and reused; give the publisher's **sha256** and the create fails on a
+  mismatch. `.gz` is unpacked; the format is read from the bytes. A disk
+  image becomes the VM's qcow2 disk and is grown to **Disk (GB)** (8 by
+  default; Linux images expand into the free space at first boot). An ISO
+  stays attached as a CD-ROM next to an empty disk; install the OS from it
+  on the screen, then **Remove CD-ROM** on the Overview tab. A disk image
+  that is itself an installer (LibreELEC's USB image, most "write to a
+  stick" images) gets the same with **Image is installation media**: it
+  becomes a second, bootable disk beside the empty one, its installer puts
+  the OS on the empty disk, and **Remove installation media** detaches it -
+  the same steps as a USB stick and a mini PC. Pick the **SATA** disk bus for
+  an install: LibreELEC's installer (and others like it) lists `sd*`, `nvme*`
+  and `mmcblk*` targets only, so a virtio disk (`vd*`) shows as "No devices
+  were found".
+- **Firmware**: UEFI (the edk2 firmware inside the QEMU package, a private
+  variable store per VM) like a modern PC, or BIOS (SeaBIOS) for old images.
+  **Disk bus**: virtio for Linux, SATA for systems without virtio drivers.
+  **Sound** plays on this PC's speakers.
+- **Screen**: QEMU's VNC server listens only on the VM's private endpoint
+  (on Windows the same random 127.x.y.z as its monitor, out of the guests'
+  and everyone else's reach). The Screen tab reaches it through the
+  manager's own WebSocket route (`GET /api/vm/screen`, token, Host and
+  Origin checked), relayed by `lib/ws.js` to noVNC in the browser. Several
+  tabs may watch at once. Nothing is ever opened on a port for the screen.
+- **In a window, with 3D (full speed)**: **Screen: Window on this PC** (on the
+  create card, in Settings, or the Overview's **Open in a window (3D, full
+  speed)**, which restarts a running VM) opens the screen as a QEMU window on
+  the PC that runs the manager, with the 3D GPU `virtio-vga-gl`: the guest's
+  OpenGL runs on this PC's graphics card through virgl. Kodi needs that - it
+  has no software OpenGL, and on a plain VGA it stops with "failed to
+  initialize egl". QEMU passes the window's size to the guest as its screen
+  size, so on Windows the manager sizes the new window right after the start
+  (1280x800 for the picture, at most 90 % of the screen), before the guest
+  reads it: the guest then draws at the window's own resolution (seen: Kodi at
+  1321x825 in a 1321-pixel-wide window - sharp). A window resized later scales
+  the picture (zoom to fit). Ctrl+Alt+F is full screen, Ctrl+Alt+G releases the
+  mouse. Closing the window does not stop the VM: its close button is off on
+  purpose (it would cut the guest's power) - use Stop here. The window is GTK with OpenGL ES on Windows, GTK or SDL inside a
+  desktop session on Linux, Cocoa without 3D on macOS - whatever the QEMU
+  build has (`-device help`, `-display help`). **Show in the browser**
+  switches back.
+  Why not 3D in the browser: QEMU hands GL frames to VNC only through its
+  `egl-headless` display, which allocates its copy texture as RGBA filled
+  with BGRA data. Desktop OpenGL accepts that pairing; OpenGL ES, which is all
+  QEMU has on Windows (ANGLE), refuses it, so every frame arrives black. On
+  Windows QEMU 11.1 the VNC picture stayed black under ANGLE's Direct3D 11 and
+  Direct3D 9 back-ends, while Kodi drew correctly inside the guest and in a
+  GTK window. QEMU also refuses VNC next to a GL window ("Display vnc is
+  incompatible with the GL context"). Install an OS in the browser view: under
+  3D on Windows the text console stays dark until the OS starts its own
+  graphics (virgl cannot create the console's 2D buffer there).
+  Keys (`send_keys`, Ctrl+Alt+Del) go through QEMU's monitor in both views.
+  Screenshots and Screen as text of a VM in a window capture QEMU's window
+  (`lib/wincap.js`: PrintWindow with full content, GL included, also when
+  other windows cover it; a minimized window is restored without the focus
+  and minimized again), about a second per picture; Windows only.
+- **SSH to the guest's own server**: the VM's SSH port (Overview) is
+  forwarded to the guest's port 22 like for every VM - this PC only, or the
+  LAN when chosen. Nothing answers until the guest runs an SSH server
+  (LibreELEC: its first-run wizard or Settings > LibreELEC > Services > Enable
+  SSH; user `root`, password `libreelec` until you change it). The Overview
+  shows `ssh -p <port> root@127.0.0.1` (**Copy SSH command**); the user is the
+  VM's **SSH user** setting. The **Terminal** tab logs in with that account
+  and a password typed above it: the manager's key is offered first (a guest
+  that has it in `authorized_keys` needs no password), then the password
+  goes to ssh through `SSH_ASKPASS` - a one-time file in `<data>/run/askpass/`
+  that the helper prints and deletes at once - never through a console, and
+  it is never stored (only kept in memory while that terminal session lives,
+  for its resizes). A wrong password ends the session with ssh's own
+  "Permission denied".
+- **The rest as for every VM**: the VM is "running" once its screen answers
+  (or, in a window, once QEMU does); Stop sends an ACPI power-off (a graceful
+  shutdown for every OS that honours the power button; Force stop ends QEMU);
+  port forwards work as for any VM (for example Kodi's web interface on
+  8080); snapshots, resize and compact too. Freezing an appliance into a
+  template is refused: templates are the Alpine sandboxes.
+- **For Claude**: `create_appliance_vm` (with `display`), `start_vm` with
+  `display="window"|"browser"` (switches a running VM by restarting it),
+  `screenshot_vm` (a PNG under `<data>/screenshots`, so it can look at the
+  screen it is testing),
+  `send_keys` (QEMU key names: `up down ret`, `ctrl-alt-delete`...), and the
+  screen as text (below): `screen_text`, `wait_for_text`, and `send_keys`
+  with `wait_for`.
+- **Screen as text (Windows)**: the OCR engine built into Windows 10/11 reads
+  the screen - nothing is installed. One helper process
+  (`lib/assets/ocr-helper.ps1`, Windows PowerShell 5.1) keeps the engine
+  loaded: about a second to start, then 0.1-0.6 s per screen. Screens up to
+  2000 px wide are enlarged 2x first, which turns firmware and console fonts
+  from "LIEFI" into "UEFI". Waiting for a phrase ("Install Complete") instead
+  of for the picture to stop changing is what makes driving an installer
+  fast: the next key goes about a second after the dialog appears. Matching
+  ignores case and spacing and tolerates OCR's usual slips ("deuice", "@" for
+  0). The Screen tab has a **Screen as text** button too. It is an extra
+  method next to the screenshot; on Linux and macOS, or a Windows without an
+  OCR language, it answers 501 `OCR_UNAVAILABLE` and the screenshot still works.
+
+Tested with LibreELEC 12.2.1 Generic (`LibreELEC-Generic.x86_64-12.2.1.img.gz`,
+UEFI, installation media onto an 8 GB SATA disk), then Kodi in a window with 3D
+on an i7-8550U laptop with a Radeon RX 550 (Windows 10, QEMU 11.1, WHPX): the
+start task is done in about 15 s (the window is open) and Kodi's home screen
+follows within about a minute; the guest renders through virgl on ANGLE (`GL_RENDERER = virgl
+(ANGLE (AMD, Radeon (TM) RX 550 ... Direct3D...))`, OpenGL ES 2.0). Things
+learned there: the boot menu drops keys typed fast (send them with `delayMs`
+400-500); WHPX runs LibreELEC only with the host probe's CPU model without
+XSAVE/AVX - the full host CPU panics its kernel in `fpstate_reset` ([Probe
+this PC](#probe-this-pc-the-best-settings-by-test-boots) finds that by itself);
+Kodi's video-decoder probe (VA-API through virgl) is refused by the host
+("CREATE_VIDEO_BUFFER: 22") but only breaks that probe's own GPU context - the
+picture is fine; LibreELEC has no `stty`, so its terminal gets its size as
+`COLUMNS`/`LINES`.
+
+#### Windows 11
+
+Choose **Profile: Windows 11** on the create card (`"profile": "windows11"` in
+the API, `create_appliance_vm(profile="windows11")` for Claude) and give the
+ISO. The profile sets UEFI, SATA, plain VGA, an Intel network card, 4 GB, 4
+vCPUs and a 64 GB disk (all can be changed), presses the "any key to boot from
+CD" for you, and works around three faults QEMU 11.1 has under WHPX. Measured
+on 2026-12-17 on an i7-8550U with Windows 10 22H2, each with a test boot:
+
+| Fault | Cause | What the profile does |
+|---|---|---|
+| Windows freezes at the first spinner with several vCPUs | On a Windows 10 host an interrupt from the legacy PIC does not wake a halted vCPU with Hyper-V's interrupt controller, so QEMU uses its own instead, and Windows hangs on that ([QEMU's WHPX page](https://www.qemu.org/docs/master/system/whpx.html)) | `-machine q35,pic=off`: no PIC, Hyper-V's controller |
+| Blue screen `DRIVER_IRQL_NOT_LESS_OR_EQUAL` after about 3 minutes | `-cpu host` shows the guest UMIP, which this CPU does not have. The same CPU with `-umip` ran | `-cpu Nehalem`, a model without UMIP that has the SSE4.2 and POPCNT Windows 11 24H2+ demands |
+| A restart of the guest hangs ("Unexpected VP exit code 4") | QEMU cannot reset a WHPX guest on a Windows 10 host | a restart ends QEMU and the manager starts it again (`-action reboot=shutdown`). The manager must be running during an install |
+
+- **Setup USB or folder** (`setupFiles`): the root of a Windows setup stick.
+  Its `autounattend.xml` and `$WinPEDriver$` are copied (up to 480 MB) and shown
+  to Setup as a USB stick: this tests a real stick's answer file and drivers
+  without touching the stick. Without it, a built-in answer file only skips the
+  TPM, Secure Boot and memory checks (QEMU for Windows has no TPM).
+- After the install: **Remove CD-ROM** (with the VM stopped) also removes that
+  stick.
+- Without WHPX the profile runs under TCG with the same CPU, about 8x slower.
+
 **Settings apply when they can.** Note, autostart and temporary always save at
-once. Memory, vCPUs, acceleration and SSH exposure are saved while the VM runs
-and marked **Changes apply on next start**, with a **Restart now** button. Port
+once. Memory, vCPUs, acceleration, SSH exposure and an appliance's screen
+(browser or window) are saved while the VM runs and marked **Changes apply on
+next start**, with a **Restart now** button. Port
 forwards and shared folders on a running VM are added and removed **live**;
 only a VM started by v1 needs a restart for its forwards.
+
+### Android apps
+
+With **android-runner** on this PC (a separate program, not part of this
+project; Windows only), the dashboard has a card **Android apps**. It lists the
+apps installed on its Android phone, with their icons. Per app: **Open** (each
+app has a window of its own on the desktop), **Add to Start menu** and
+**Uninstall**. Below the list, an `.apk` file on this PC is installed and opened.
+**Show the phone** opens the whole phone in a window, **Switch off** shuts
+Android down.
+
+Android starts by itself when an app needs it, which takes one to two minutes,
+and goes off five minutes after the last app window was closed. Closing the
+manager does not touch it: the phone, its data and its windows belong to
+android-runner, and the manager only runs its commands.
+
+The program is looked for in the folder `android-runner` beside this
+application's folder. Somewhere else: `"androidRunner"` in
+[`config.json`](#where-everything-goes-and-how-to-move-it), its folder or its
+program. Without it the card is not shown.
 
 ### VM operations
 
@@ -1185,14 +1356,57 @@ in the outer hypervisor; see
 [Running inside another VM](#running-inside-another-vm).
 
 **What "automatic" picks.** A VM or container set to **auto** uses the global
-setting (gear dialog); when that is also **auto**, it uses what the manager
-detected at start-up: the hardware accelerator if there is one, else TCG. On
-Windows the manager checks WHPX by starting a paused, diskless QEMU for 2.5 s;
-on Linux it checks that `/dev/kvm` is usable; on an Intel Mac it probes HVF.
-Apple Silicon Macs run the x86 guests with TCG. QEMU is always given TCG as a
-second choice, so it falls back by itself if the first one cannot start, and
-the manager records and shows the accelerator actually in use (Overview, and
-`accel` in the MCP results).
+setting (gear dialog); when that is also **auto**, it uses what the
+[host probe](#probe-this-pc-the-best-settings-by-test-boots) found works best
+on this PC, and before the first probe what the manager detected at start-up:
+the hardware accelerator if there is one, else TCG. On Windows the manager
+checks WHPX by starting a paused, diskless QEMU for 2.5 s; on Linux it checks
+that `/dev/kvm` is usable; on an Intel Mac it probes HVF. Apple Silicon Macs
+run the x86 guests with TCG. QEMU is always given TCG as a second choice, so it
+falls back by itself if the first one cannot start, and the manager records and
+shows the accelerator actually in use (Overview, and `accel` in the MCP results)
+- asked from QEMU itself through the monitor (`info accelerators`, QEMU 10+),
+else read from QEMU's output.
+
+### Probe this PC: the best settings by test boots
+
+Starting QEMU with an accelerator proves little: on a Windows 10 laptop
+(i7-8550U, QEMU 11.1) QEMU started fine with WHPX and the CPU model this manager
+used until 2.2, yet every Linux guest kernel then panicked 0.3 s into its boot
+(`fpstate_reset`, the FPU/XSAVE setup) - the VM looked like it ran and showed a
+frozen screen. Hardware acceleration is a speed-up, never a requirement, so the
+manager now **measures** what works:
+
+- **The probe** boots a small Linux guest (the microVM kernel) on q35 with
+  2 vCPUs under each candidate setting and runs a self-check inside: the CPU
+  flags, two floating-point jobs at once (the FPU state is saved and restored
+  across switches on both vCPUs) and a checksum. A candidate passes only with
+  the exact expected results; a kernel panic, a hypervisor fault, a QEMU error
+  or a timeout fails it, at once.
+- **The candidates**, best first: under WHPX the host CPU; the host CPU without
+  XSAVE and the AVX family that needs it; the old flag model; x86-64-v2 flags;
+  then the same with Hyper-V's LAPIC (`-M pic=off`, QEMU's advice for Windows
+  10) or `kernel-irqchip=off`; QEMU's default model; and TCG (`-cpu max`) as the
+  always-working reference. Under KVM or HVF: the host CPU, `max`, TCG. The
+  first one that passes is used by every VM, appliance and container whose
+  accelerator is automatic, and the microVM engine measures its clock again
+  with it.
+- **When**: setup runs it once (after the microVM kernel, which it boots); the
+  Setup card has **Probe this PC** / **Probe again**, and so do
+  `POST /api/host/probe` and the MCP tool `probe_host`. It takes 1-3 minutes,
+  most of it the TCG reference. The result (`host-probe.<pc>.json`) belongs to this
+  QEMU, CPU and Windows build: when one of them changes, VMs go back to the
+  built-in defaults until the next probe.
+- **If the hypervisor still stops a guest later** (QEMU 11.1 *pauses* a VM
+  whose guest hit a fatal fault under WHPX; older QEMU exits), the manager
+  notices within about 10 s, restarts that VM under TCG at once and shows why
+  on its Overview. It stays on TCG until you choose an accelerator in its
+  Settings; a VM you pinned to WHPX only gets the error recorded.
+
+Measured on that laptop (Windows 10 22H2, QEMU 11.1): the host CPU and the old
+model panicked; the host CPU without XSAVE/AVX passed (kept: it has every other
+host feature - BMI2, MOVBE, RDRAND...); x86-64-v2 passed in about 6 s; TCG passed
+in 77 s - so WHPX, used the right way, is about 13x faster here.
 
 **Why WHPX stays the automatic choice on Windows.** It boots about 7x faster
 than TCG. In end-to-end testing it completed 4 base builds and more than 40
@@ -1205,8 +1419,8 @@ panicked boot. You can still pick TCG for one VM (its Settings tab) or for all
 
 **microVMs and the clock.** The microvm machine has no HPET or ACPI timer, so
 its kernel is told the CPU's clock rate. The setup's test boot measures it
-once per QEMU version (`kernel/host.json`). TCG runs reuse that value
-(`kernel/host-tcg.json`). Without it, a TCG microVM on a busy PC could hang
+once per PC and QEMU version (`kernel/host.<pc>.json`). TCG runs reuse that value
+(`kernel/host.<pc>-tcg.json`). Without it, a TCG microVM on a busy PC could hang
 while booting: this happened in 18 of 24 parallel boots before the fix, and 0
 of 50 after.
 
@@ -1418,7 +1632,7 @@ starts, too.
 | | `unshare_folder` | unmount and forget a VM's share; the files on this PC are untouched |
 | | `list_shares` | a VM's (`vm=`) or a container's (`container=`) shares with their live status; never a key |
 | **VMs** | `create_vm` | new VM from a template, booted and reachable over SSH; `docker=true` for Docker (uses `docker-ready` when it exists and checks the daemon answers); auto-named `claude-xxxxxx`; temporary by default |
-| | `list_vms`, `start_vm`, `stop_vm`, `delete_vm`, `reset_vm` | lifecycle |
+| | `list_vms`, `start_vm`, `stop_vm`, `delete_vm`, `reset_vm` | lifecycle; `start_vm(display="window"\|"browser")` moves an appliance's screen between a window on this PC (3D) and the browser |
 | | `snapshot` | list, create, revert or delete disk snapshots |
 | | `serial_log` | a VM's console (why it does not boot) |
 | **Work inside a VM** | `exec` | run a shell command (root or `dev`, workdir, env, stdin, timeout); exit code, stdout and stderr, each capped at 100 KB (the first 20 KB and last 80 KB are kept) |
@@ -1530,7 +1744,12 @@ every request:
   another data folder's manager or the Android emulator by now. The same holds
   for a base image build left behind by a closed manager.
 - **ssh** uses a known_hosts file per VM (`accept-new`; deleted when the VM is
-  deleted or reset), batch mode and only the manager's key. Each VM makes its
+  deleted or reset), batch mode and only the manager's key. The one exception
+  is an appliance's terminal, which logs in to the guest's own account: the
+  password typed in the GUI reaches ssh only through `SSH_ASKPASS` (a one-time
+  file in the private run folder, deleted when read and after 60 s at most),
+  is never written to the state, a log or a task, and lives in memory only as
+  long as its terminal session. Each VM makes its
   own SSH host keys at its first boot, so one VM's root cannot pose as another
   VM (clones would otherwise share their template's keys). The private key's
   permissions are applied again at every start (Windows OpenSSH refuses a key
@@ -1786,19 +2005,26 @@ The data folder (default `data/` next to `server.js`):
   vm-alpine.qcow2(.json)   the pristine Alpine download and where it came from (url, sha512);
                            with keepAlpineDownload off only the .json stays after the build
   vm-bases/                more templates (e.g. docker-ready.qcow2)
-  sandboxes/               VM disks and consoles: <vm>.qcow2, <vm>-serial.log, base-bake.log
+  sandboxes/               VM disks and consoles: <vm>.qcow2, <vm>-serial.log, base-bake.log;
+                           appliance VMs also <vm>-vars.fd (UEFI variables) and
+                           install-media/<vm>.iso|.qcow2 (until "Remove installation media")
+  appliances/downloads/    OS images an appliance VM was created from by URL (reused)
+  screenshots/             screenshot_vm's PNGs
   seed/id_dev(.pub)        the SSH key for all guests
   qemu/                    managed QEMU install (Windows)
   downloads/               downloads in progress (*.part) and the bake's work disk
   run/                     manager.json (pid, port, url - for the MCP server and a second
                            launch), <vm>.pid, known_hosts/<vm>, the shared-folder lists
                            <vm>.shares and ctr-<id>.shares (private; deleted when the guest
-                           stops), and on Linux/macOS the monitor and serial sockets
+                           stops), askpass/ (the SSH_ASKPASS wrapper; a one-time password
+                           file lives there for a moment), wincap/ (the compiled window
+                           capture helper, Windows), and on Linux/macOS the monitor and
+                           serial sockets
   logs/                    manager.log, tasks.log, qemu-<vm>.log, qemu-bake.log,
                            manager-console.log
   kernel/                  the microVM kernel: the verified Alpine packages, <kver>/
-                           (vmlinuz-virt, busybox, modules, manifest.json), host.json
-                           (this PC's CPU model and clock rate; host-tcg.json for TCG)
+                           (vmlinuz-virt, busybox, modules, manifest.json), host.<pc>.json
+                           (each PC's CPU model and clock rate; host.<pc>-tcg.json for TCG)
   images/                  the image cache: blobs/sha256/ (as pulled, verified),
                            refs.json, index.json, rootfs/*.json, initrd/ (boot images),
                            disks/ (image disks: read-only ext4 in sparse qcow2, one per
@@ -1851,7 +2077,11 @@ JSON, 500 unexpected. Input is checked before anything starts: bad input is a
 | `GET /api/vm/docker?name=` | Docker state: containers (with their URLs), images, networks, volumes |
 | `GET /api/vm/docker/logs?name=&container=&tail=` | `{text, truncated}`; `tail` 250 by default |
 | `GET /api/about` | version, data folder, node path, `mcpServer`, `mcpConfig` (the Connect Claude snippet) |
+| `GET /api/host/probe` | `{probe, state, key}`: the last [host probe](#probe-this-pc-the-best-settings-by-test-boots) (every candidate with `ok`, `bootMs`, `flags`, `error`), `state` `{probed, current, best, summary, probedAt}` (`current`: it still applies to this QEMU, CPU and OS), and this PC's `key`; `/api/state` carries `hostProbe` (= `state`) |
 | `GET /api/session/stream?id=&token=&since=` | Server-Sent Events: `{t, n}` output chunks (`n` = byte offset; reconnect with `since=n`), `{exit}` at the end |
+| `GET /api/vm/screenshot?name=` | the screen of a running appliance VM as `image/png` (QEMU's `screendump`) |
+| `GET /api/vm/screen-text?name=&scale=` | the same screen read by OCR (the engine built into Windows 10/11): `{text, lines: [{text, x, y, w, h}], width, height, scale, ms, language, engine}`; `scale` 1-3 enlarges it first (default 2 up to 2000 px wide). 501 `OCR_UNAVAILABLE` on Linux and macOS, or when Windows has no OCR language |
+| `GET /api/vm/screen?name=&token=` | **WebSocket** (`Upgrade: websocket`): the live screen of a running appliance VM, relayed byte for byte to QEMU's private VNC server for noVNC in the GUI; the token comes in the query string like the streams. 409 `IN_WINDOW` for a VM shown in a window on this PC |
 | `GET /api/containers?all=` | microVM containers (Docker images run without Docker): `{containers}`, env values redacted; `all=0` only the live ones |
 | `GET /api/container?id=&reveal=` | `{container}`: the record (id, name or a unique id prefix of 3+ characters) with `live {phase, ready, stopAcknowledged}`, `timings`, `logSizes`, `initMessages`, `consoleTail`, `warnings`, `fallback`, `rootfs`, `rootDisk {configDigest, disk, createdAt, virtualBytes, overlayBytes}` (null for a RAM root or before the first start), `runtime.rootfs`; `reveal=1` shows env values; share keys never appear |
 | `GET /api/container/logs?id=&stream=stdout\|stderr\|console\|qemu&tail=&prev=` | `{text, size, truncated}` from the last 256 KB (stdout and stderr byte for byte) |
@@ -1859,6 +2089,7 @@ JSON, 500 unexpected. Input is checked before anything starts: bad input is a
 | `GET /api/images` | the local image cache: `{images: [{references, configDigest, manifestDigest, compressedBytes, rootfsBytes, initrdBytes, unpackedBytes, diskBytes, disk {file, key}, lastUsed, pulledAt, usedBy, warnings, complete, runtime, compat}], rateLimit, cacheBytes}`; `rootfsBytes` is the RAM root's archive (null for an image that only ran as a disk root), `unpackedBytes` the unpacked size from its image disk; `compat` is computed for the default root filesystem |
 | `GET /api/volumes` | named volumes: `{volumes: [{name, virtualBytes, fileBytes, createdAt, attached, usedBy: [{id, name, running}]}]}` |
 | `GET /api/shares?owner=<vm\|container id or name>` | `{owner, kind, running, port, problem, shares: [{id, hostPath, guestPath, readOnly, status: mounted\|not-mounted\|pending\|unavailable\|stopped, connections, openFiles, bytesRead, bytesWritten, lastClose}], caveat}`; without `owner` every share. Never a key |
+| `GET /api/android?apps=<appsKey>` | the Android apps card: `{available, reason?, running, booted, appsKey, apps: [{package, label, version, system, shortcut, icon}]}`; `apps` is `null` when `appsKey` is still the current one |
 | `GET /api/fs/dirs?path=` | folder browser for the shared-folder picker: `{path, parent, home, roots, readable, dirs: [{name, path, readable, refused?}]}`, sub-folders only (Windows: also the drives); starts at the user profile |
 
 Container, image and volume routes answer with these codes besides the usual
@@ -1900,11 +2131,13 @@ network path (`NETWORK_PATH`).
 | Route | Body | Answer |
 |---|---|---|
 | `POST /api/settings` | `{accel?, defaultExpose?: "local"\|"lan", lightProfile?: bool, microvmRootfs?: "disk"\|"ram", microvmMemMB? (96 to the host limit), tcgTbSizeMB? (0 or 16-1024), vmTcgTbSizeMB? (0 or 64-2048), vmDefaultMemMB? (256 to the host limit), keepAlpineDownload?: bool, imagePruneDays? (0-365)}`; the engine keys are written to `config.json`, `null` removes one (back to the profile default); every field is checked before anything is saved (400 naming the key) | `{settings}` (as in `/api/state`); 409 `CONFIG_UNREADABLE` when `config.json` cannot be parsed |
-| `POST /api/vm/settings` | `{name, mem?, cpus?, accel?, autostart?, note?, ephemeral?, sshLan?}` (note, autostart and ephemeral save even while a task works on the VM; the others wait for it: 409 `BUSY`) | `{vm, pendingRestart}` |
+| `POST /api/vm/settings` | `{name, mem?, cpus?, accel?, autostart?, note?, ephemeral?, sshLan?, display?: "browser"\|"window", sshUser?}` (`display` and `sshUser` for appliance VMs only; note, autostart, ephemeral and sshUser save even while a task works on the VM; the others wait for it: 409 `BUSY`) | `{vm, pendingRestart}` |
 | `POST /api/vm/ports` | `{name, ports: [{host, guest, lan}] or "8080:80, lan:3000", base?}` (the complete list; `base` = the list you edited: 409 `CHANGED` if the forwards changed meanwhile) **or** `{name, add?: [mapping], remove?: [host]}` (single changes applied to the current list; `add` replaces a forward with the same host and guest port, e.g. to switch `lan`) | `{ports, applied: "live"\|"saved"\|"restart", warnings, pendingRestart}`; 409 `PORT_CONFLICT` naming the holder when a host port is taken (nothing is changed then) |
 | `POST /api/vm/forget` | `{name}` (a record whose disk is missing) | `{forgotten}` |
+| `POST /api/vm/keys` | `{name, keys?: ["up", "ret"] or "up up ret", text?, delayMs? (150; 50-2000)}`: QEMU key names (`a`-`z`, `0`-`9`, `ret`, `esc`, `tab`, `spc`, `up`, `down`, `left`, `right`, `backspace`, `f1`-`f12`, `ctrl-alt-delete`, ...) sent to a running appliance VM, at most 64 per call; `text` (at most 256 characters, plain ASCII on a US layout, `\n` = Enter) is typed first; a firmware or boot-loader prompt under emulation needs a slower `delayMs` (400-500) | `{name, sent, delayMs}` |
 | `POST /api/vm/shares` | `{name, action: "add", hostPath, guestPath, readOnly?}` or `{name, action: "remove", guestPath \| id}` (under the VM's lock: 409 `BUSY` during a start or stop) | `{name, share \| removed, applied: "live"\|"next-start", mounted \| unmounted, pending, warnings, shares, caveat}` |
-| `POST /api/session/open` | `{name, kind: "ssh"\|"serial", user?: "root"\|"dev", cols?, rows?, replace?}` | `{id, kind, command}` |
+| `POST /api/android/shortcut` | `{package, remove?}` | `{package, shortcut}`: the app's shortcut in the Start menu, made or removed |
+| `POST /api/session/open` | `{name, kind: "ssh"\|"serial", user?: "root"\|"dev" (an appliance: any user name, default its sshUser), password? (appliance VMs only: the guest account's password, handed to ssh through SSH_ASKPASS, never stored), cols?, rows?, replace?}` | `{id, kind, command}` |
 | `POST /api/session/input` | `{id, data}` | `{}` |
 | `POST /api/session/resize` | `{id, cols, rows}` | `{applied}` |
 | `POST /api/session/close` | `{id}` | `{closed}` |
@@ -1926,11 +2159,14 @@ once; follow the task with `GET /api/task?id=`.
 | `POST /api/install/qemu` | `{}`: install or update QEMU (Windows; all VMs and containers stopped) |
 | `POST /api/install/base` | `{}`: download Alpine if needed and build the base |
 | `POST /api/install/kernel` | `{update?}`: the microVM kernel (verified Alpine linux-virt + busybox-static; reuses verified packages already downloaded; `update` checks the Alpine index for a newer one) |
+| `POST /api/host/probe` | `{tcg? (true), quick?, only?: ["host", "v2", ...]}`: [probe this PC](#probe-this-pc-the-best-settings-by-test-boots) - test boots under each candidate setting; result `{best, summary, probedAt, results}`. Needs QEMU and the microVM kernel (409 `PREREQ_MISSING` / `NO_KERNEL`) |
 | `POST /api/container/start` | `{id, fresh?}`: boot an existing container again. A disk root keeps its writable layer and its image (by config digest); `fresh: true` drops the layer and looks the image up again. A RAM root starts from the clean image |
 | `POST /api/container/stop` | `{id, timeoutS?, force?}`: accepted while the container is still being pulled or booted; result `{id, exitCode, how, ms}` |
 | `POST /api/image/pull` | `{image}`: pull (or refresh) an image into the cache |
 | `POST /api/images/prune` | `{}`: remove images no container uses |
 | `POST /api/vm/create` | `{name, template?, mem?, cpus?, accel?, port?, ports?, sshLan?, start?, waitS?, ephemeral?, autostart?, note?, createdBy?}` |
+| `POST /api/vm/create-appliance` | `{name, source (a .img/.img.gz/.qcow2/.iso file on this PC or an https:// URL), profile?: "windows11" ([its settings](#windows-11) become the defaults), setupFiles? (with a profile: the root of a Windows setup stick), sha256?, firmware?: "uefi"\|"bios", bus?: "virtio"\|"sata", vga?: "virtio"\|"std", display?: "browser"\|"window" (a window on this PC with 3D graphics), sshUser? ("root"), sound?, install? (the image is installation media: a second bootable disk beside an empty diskGB disk), diskGB? (8), mem? (1024), cpus? (2), accel?, ports?, start?, waitS?, ephemeral?, autostart?, note?, createdBy?}`: an [appliance VM](#appliance-vms-any-os-with-a-screen) |
+| `POST /api/vm/eject` | `{name}`: remove the installation media (ISO or image) of a stopped appliance VM (it boots from its own disk from then on) |
 | `POST /api/vm/start` | `{name, waitS?}` (default: 240 s, 600 s under TCG) |
 | `POST /api/vm/stop` | `{name, force?, timeoutS?}` (default: 45 s, 90 s under TCG). `force` also cancels a start that still waits for the guest, and cuts short a normal stop that still waits for the power-off |
 | `POST /api/vm/restart` | `{name, force?, timeoutS?, waitS?}` |
@@ -1949,6 +2185,11 @@ once; follow the task with `GET /api/task?id=`.
 | `POST /api/vm/docker/inspect` | `{name, image}` |
 | `POST /api/vm/compose` | `{name, project?, yaml}` |
 | `POST /api/vm/docker/deploy` | `{name, image, containerName?, ports?, env?, volumes?, lan?, privileged?, hostNetwork?, restartPolicy?, pull?}` |
+| `POST /api/android/open` | `{package}` ([Android apps](#android-apps): opens it in its window, starts Android first if needed) |
+| `POST /api/android/install` | `{file}` (full path of an `.apk` on this PC) |
+| `POST /api/android/uninstall` | `{package}` |
+| `POST /api/android/start` | `{}` (shows the whole phone) |
+| `POST /api/android/stop` | `{}` |
 | `POST /api/vm/quickdeploy` | `{image, name?, template?, mem?, cpus?, ports?, env?, volumes?, containerName?, lan?, privileged?, hostNetwork?, restartPolicy?, pull?, keepOnFailure?, ephemeral?, waitS?, createdBy?}` |
 
 Lists (`ports`, `env`, `volumes`, `args`) are arrays, or text with one entry per

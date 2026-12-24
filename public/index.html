@@ -15,6 +15,8 @@
 <script src="/vendor/xterm.js" defer></script>
 <script src="/vendor/xterm-addon-fit.js" defer></script>
 <script src="/app.js" defer></script>
+<!-- the VM screen (noVNC, an ES module): exposes window.DevboxScreen for app.js -->
+<script type="module" src="/screen.js"></script>
 </head>
 <body>
 <a class="skip" href="#vmCard">Skip to the VM list</a>
@@ -373,6 +375,7 @@
         <button type="button" class="tab" role="tab" id="tab-network" data-tab="network" aria-controls="p-network" aria-selected="false" tabindex="-1">Network</button>
         <button type="button" class="tab" role="tab" id="tab-terminal" data-tab="terminal" aria-controls="p-terminal" aria-selected="false" tabindex="-1">Terminal</button>
         <button type="button" class="tab" role="tab" id="tab-serial" data-tab="serial" aria-controls="p-serial" aria-selected="false" tabindex="-1">Serial console</button>
+        <button type="button" class="tab" role="tab" id="tab-screen" data-tab="screen" aria-controls="p-screen" aria-selected="false" tabindex="-1" hidden>Screen</button>
       </div>
 
       <!-- ---- overview ---- -->
@@ -384,7 +387,9 @@
           <button type="button" class="sm" id="ovRestart">Restart</button>
           <button type="button" class="sm danger-outline" id="ovForce">Force stop</button>
           <button type="button" class="sm" id="ovTerminal">Open terminal</button>
+          <button type="button" class="sm" id="ovDisplay" hidden>Open in a window (3D, full speed)</button>
           <button type="button" class="sm" id="ovCopySsh">Copy SSH command</button>
+          <button type="button" class="sm" id="ovEject" hidden>Remove CD-ROM</button>
           <button type="button" class="sm danger" id="ovForget" hidden>Remove record</button>
         </div>
         <div class="errbox" id="ovError" hidden>
@@ -404,6 +409,13 @@
             <div><label for="sAccel">Acceleration</label><select id="sAccel"></select></div>
             <div><label for="sNote">Note</label><input id="sNote" maxlength="500" placeholder="what is this VM for?" autocomplete="off"></div>
           </div>
+          <div class="grid g-set mt" id="sApBlock" hidden>
+            <div><label for="sDisplay">Screen</label><select id="sDisplay">
+              <option value="browser">In the browser (Screen tab)</option>
+              <option value="window">Window on this PC (3D, full speed)</option>
+            </select></div>
+            <div><label for="sSshUser">SSH user (the guest's own account)</label><input id="sSshUser" maxlength="32" placeholder="root" autocomplete="off" spellcheck="false"></div>
+          </div>
           <div class="checks">
             <label class="chk"><input type="checkbox" id="sAuto"> Start automatically with the manager</label>
             <label class="chk"><input type="checkbox" id="sEph"> Temporary VM (removed by "Delete all temporary VMs")</label>
@@ -415,8 +427,8 @@
             <button type="button" class="sm" id="sRestartNow" hidden>Restart now</button>
           </div>
           <div class="field-error" id="sErr" role="alert" hidden></div>
-          <div class="hint">Everything here can be saved at any time. Memory, vCPUs, acceleration and SSH
-            exposure of a running VM apply the next time it starts.</div>
+          <div class="hint">Everything here can be saved at any time. Memory, vCPUs, acceleration, SSH
+            exposure and the screen of a running VM apply the next time it starts.</div>
         </div>
 
         <div class="section">
@@ -586,17 +598,28 @@
       <!-- ---- terminal ---- -->
       <div class="panel" role="tabpanel" id="p-terminal" aria-labelledby="tab-terminal" hidden>
         <div class="termbar">
-          <label class="inline" for="tUser">User</label>
-          <select id="tUser" class="auto">
-            <option value="root">root</option>
-            <option value="dev">dev</option>
-          </select>
+          <span class="inrow" id="tStdLogin">
+            <label class="inline" for="tUser">User</label>
+            <select id="tUser" class="auto">
+              <option value="root">root</option>
+              <option value="dev">dev</option>
+            </select>
+          </span>
+          <span class="inrow" id="tApLogin" hidden>
+            <label class="inline" for="tApUser">User</label>
+            <input id="tApUser" class="auto" size="10" maxlength="32" autocomplete="off" spellcheck="false">
+            <label class="inline" for="tApPass">Password</label>
+            <input id="tApPass" type="password" class="auto" size="14" maxlength="1024" autocomplete="new-password">
+          </span>
           <button type="button" class="sm primary" id="tConnect">Connect</button>
           <button type="button" class="sm" id="tDisconnect" disabled>Disconnect</button>
           <span class="tstatus" id="tStatus" role="status">Not connected</span>
         </div>
         <div class="termwrap"><div class="term" id="tTerm"></div></div>
         <div class="hint" id="tCmd"></div>
+        <div class="hint" id="tApHint" hidden>This logs in to the guest's own SSH server with its own account: switch SSH on inside the
+          guest first (LibreELEC: Settings &gt; LibreELEC &gt; Services &gt; Enable SSH). The password is used for this connection only and is
+          never stored.</div>
       </div>
 
       <!-- ---- serial console ---- -->
@@ -614,6 +637,84 @@
         <div class="hint">The serial console is the VM's own root console: it works while the VM is booting
           and when its network or SSH is broken. Only one serial connection is possible at a time.</div>
       </div>
+
+      <!-- ---- screen (appliance VMs) ---- -->
+      <div class="panel" role="tabpanel" id="p-screen" aria-labelledby="tab-screen" hidden>
+        <div class="termbar">
+          <button type="button" class="sm primary" id="svConnect">Connect to the screen</button>
+          <button type="button" class="sm" id="svDisconnect" disabled>Disconnect</button>
+          <span class="tstatus" id="svStatus" role="status">Not connected</span>
+          <div class="grow"></div>
+          <label class="chk"><input type="checkbox" id="svScale" checked> Fit to window</label>
+          <button type="button" class="sm" id="svPaste" disabled title="Type text from this PC's clipboard into the VM (Ctrl+Shift+V on the screen)">Paste</button>
+          <button type="button" class="sm" id="svCad" disabled title="Send Ctrl+Alt+Delete to the VM">Ctrl+Alt+Del</button>
+          <button type="button" class="sm" id="svShot" disabled>Save screenshot</button>
+          <button type="button" class="sm" id="svText" disabled title="Read the screen with the OCR built into Windows">Screen as text</button>
+          <button type="button" class="sm" id="svFull" disabled>Full screen</button>
+        </div>
+        <div class="note mt" id="svWindowNote" hidden>
+          <b>This VM's screen is a window on this PC</b>: 3D graphics at full speed, on this PC's graphics card. Find it as
+          <span class="mono" id="svWindowTitle">QEMU</span> in the taskbar. Ctrl+Alt+F toggles full screen there, Ctrl+Alt+G releases the mouse.
+          Keys, Save screenshot and Screen as text work from here too.
+          <div class="btns mt"><button type="button" class="sm" id="svToBrowser">Show it in the browser instead (restarts the VM)</button></div>
+        </div>
+        <div class="screenwrap" id="svWrap"><div class="screen" id="svScreen" tabindex="0" aria-label="VM screen"></div></div>
+        <div class="hint">Click the screen to type into the VM; the mouse works as a tablet (the pointer is where you point).
+          To paste, press Paste (or Ctrl+Shift+V on the screen): your clipboard is typed into the VM key by key, where its cursor is (keyboard on ENG in the VM).
+          Sound plays on this PC's speakers. The screen is relayed only to this browser through the manager (token checked),
+          never opened on a port.</div>
+      </div>
+    </section>
+
+    <!-- ============ ANDROID APPS (only with android-runner on this PC) ============ -->
+    <section class="card" id="andCard" aria-labelledby="andTitle" hidden>
+      <div class="card-head">
+        <h2 id="andTitle">Android apps</h2>
+        <span class="tag" id="andState" role="status"></span>
+        <div class="grow"></div>
+        <button type="button" class="sm" id="andPhone" title="The whole phone in a window of its own: settings, files, notifications">Show the phone</button>
+        <button type="button" class="sm danger-outline" id="andOff">Switch off</button>
+      </div>
+      <div class="hint nomargin mb">Each app opens in a window of its own. Android starts by itself when an app needs it (one to two minutes) and
+        goes off five minutes after the last app window is closed.</div>
+      <div id="andList" class="applist"><div class="empty">checking...</div></div>
+      <div class="grid g-line mt">
+        <div><label for="andFile">Install an app: .apk file on this PC</label><input id="andFile" placeholder="D:\Downloads\app.apk" autocomplete="off" spellcheck="false"></div>
+        <button type="button" class="sm primary" id="andInstall">Install</button>
+      </div>
+      <div class="field-error" id="andErr" role="alert" hidden></div>
+      <div class="checks"><label class="chk"><input type="checkbox" id="andSystem"> Also show the apps that came with Android</label></div>
+    </section>
+
+    <!-- ============ CREATE AN APPLIANCE ============ -->
+    <section class="card" aria-labelledby="apTitle">
+      <h2 id="apTitle">Create an appliance VM</h2>
+      <p class="hint">Boot any operating-system image with a screen: a <span class="mono">.img</span>, <span class="mono">.img.gz</span>,
+        <span class="mono">.qcow2</span> disk image or a <span class="mono">.iso</span> installer, from a file on this PC or an https:// link
+        (downloaded once into the data folder). A desktop Linux, a media box like LibreELEC, a router firmware, a rescue system...
+        The screen shows in the browser, or in a window on this PC with 3D graphics at full speed (what Kodi and other OpenGL programs need).</p>
+      <div class="grid g-appl">
+        <div><label for="apName">Name</label><input id="apName" placeholder="kodi" autocomplete="off" spellcheck="false"></div>
+        <div class="span2"><label for="apSource">Image file or https:// URL</label><input id="apSource" placeholder="D:\Downloads\LibreELEC-Generic.x86_64-12.2.1.img.gz" autocomplete="off" spellcheck="false"></div>
+        <div><label for="apProfile">Profile</label><select id="apProfile"><option value="">None</option><option value="windows11">Windows 11</option></select></div>
+        <div class="span2" id="apSetupBox" hidden><label for="apSetup">Setup USB or folder (optional)</label><input id="apSetup" placeholder="F:\ (its autounattend.xml and $WinPEDriver$ are used)" autocomplete="off" spellcheck="false"></div>
+        <div><label for="apFw">Firmware</label><select id="apFw"><option value="uefi">UEFI (edk2)</option><option value="bios">BIOS (SeaBIOS)</option></select></div>
+        <div><label for="apBus">Disk bus</label><select id="apBus"><option value="virtio">virtio (Linux)</option><option value="sata">SATA (other OS)</option></select></div>
+        <div><label for="apVga">Graphics</label><select id="apVga"><option value="virtio">virtio-vga (Linux)</option><option value="std">plain VGA</option></select></div>
+        <div><label for="apDisplay">Screen</label><select id="apDisplay"><option value="browser">In the browser</option><option value="window">Window on this PC (3D)</option></select></div>
+        <div><label for="apDisk">Disk (GB)</label><input id="apDisk" type="number" step="1" inputmode="numeric" value="8"></div>
+        <div><label for="apMem">Memory (MB)</label><input id="apMem" type="number" step="128" inputmode="numeric"></div>
+        <div><label for="apCpu">vCPUs</label><input id="apCpu" type="number" step="1" inputmode="numeric"></div>
+        <div><label for="apSha">sha256 (optional)</label><input id="apSha" placeholder="published checksum, checked after download" autocomplete="off" spellcheck="false"></div>
+        <button type="button" class="primary" id="apGo">Create</button>
+      </div>
+      <div class="checks">
+        <label class="chk"><input type="checkbox" id="apStart" checked> Start it right away</label>
+        <label class="chk"><input type="checkbox" id="apSound" checked> Sound on this PC's speakers</label>
+        <label class="chk"><input type="checkbox" id="apInstall"> Image is installation media: keep it as a second disk and install onto an empty disk (like a USB stick to a PC)</label>
+        <label class="chk"><input type="checkbox" id="apTemp"> Temporary VM</label>
+      </div>
+      <div class="field-error" id="apErr" role="alert" hidden></div>
     </section>
 
     <!-- ============ CREATE ============ -->
