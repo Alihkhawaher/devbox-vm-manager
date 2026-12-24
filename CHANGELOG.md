@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.0
+
+- **Android apps** (Windows, optional): with android-runner on this PC, the
+  dashboard lists the apps of its Android phone with their icons. Open one in a
+  window of its own, add it to the Start menu, uninstall it, install an `.apk`,
+  show the whole phone or switch it off. Without android-runner the card is not
+  shown. New key in `config.json`: `androidRunner`.
+
 ## 2.4.2
 
 - **Each PC keeps its own measurements.** With the data folder synced between

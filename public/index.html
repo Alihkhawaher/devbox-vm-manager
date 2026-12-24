@@ -666,6 +666,26 @@
       </div>
     </section>
 
+    <!-- ============ ANDROID APPS (only with android-runner on this PC) ============ -->
+    <section class="card" id="andCard" aria-labelledby="andTitle" hidden>
+      <div class="card-head">
+        <h2 id="andTitle">Android apps</h2>
+        <span class="tag" id="andState" role="status"></span>
+        <div class="grow"></div>
+        <button type="button" class="sm" id="andPhone" title="The whole phone in a window of its own: settings, files, notifications">Show the phone</button>
+        <button type="button" class="sm danger-outline" id="andOff">Switch off</button>
+      </div>
+      <div class="hint nomargin mb">Each app opens in a window of its own. Android starts by itself when an app needs it (one to two minutes) and
+        goes off five minutes after the last app window is closed.</div>
+      <div id="andList" class="applist"><div class="empty">checking...</div></div>
+      <div class="grid g-line mt">
+        <div><label for="andFile">Install an app: .apk file on this PC</label><input id="andFile" placeholder="D:\Downloads\app.apk" autocomplete="off" spellcheck="false"></div>
+        <button type="button" class="sm primary" id="andInstall">Install</button>
+      </div>
+      <div class="field-error" id="andErr" role="alert" hidden></div>
+      <div class="checks"><label class="chk"><input type="checkbox" id="andSystem"> Also show the apps that came with Android</label></div>
+    </section>
+
     <!-- ============ CREATE AN APPLIANCE ============ -->
     <section class="card" aria-labelledby="apTitle">
       <h2 id="apTitle">Create an appliance VM</h2>

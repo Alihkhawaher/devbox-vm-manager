@@ -700,6 +700,7 @@
     for (const id of TASKS.mine.keys()) if (!listed.has(id)) fetchTask(id);
     for (const id of TASKS.seenRunning) if (!listed.has(id) && !TASKS.finished.has(id)) fetchTask(id);
     renderTasks();
+    renderAndroid(); // says what it is doing
   }
 
   async function fetchTask(id) {
@@ -4687,6 +4688,89 @@
   }
 
   // ===========================================================================
+  // Android apps (lib/android.js; the card is hidden without android-runner)
+  // ===========================================================================
+  const AND = { busy: false, last: 0, state: null, apps: [], appsKey: '', key: '', err: null };
+  const AND_EVERY = 8000; // each look runs a program
+  async function loadAndroid(force) {
+    if (document.hidden || AUTH_NEEDED) return;
+    if (AND.busy || (!force && Date.now() - AND.last < (AND.state && !AND.state.available ? 60000 : AND_EVERY))) return;
+    AND.busy = true;
+    AND.last = Date.now();
+    try {
+      const s = await api('/api/android' + (AND.appsKey ? '?apps=' + encodeURIComponent(AND.appsKey) : ''));
+      AND.state = s;
+      AND.err = null;
+      if (Array.isArray(s.apps)) { AND.apps = s.apps; AND.appsKey = s.appsKey; }
+    } catch (e) {
+      if (e.auth || e.network) return;
+      if (notImpl(e)) AND.state = { available: false };
+      else AND.err = e.message;
+    } finally {
+      AND.busy = false;
+    }
+    renderAndroid();
+  }
+  function renderAndroid() {
+    const s = AND.state;
+    $('#andCard').hidden = !(s && (s.available || s.reason));
+    if ($('#andCard').hidden) return;
+    const all = $('#andSystem').checked;
+    const task = TASKS.running.find((t) => String(t.kind).startsWith('android-')); // one at a time
+    const key = JSON.stringify([s.available, s.reason, s.running, s.booted, AND.appsKey, all, AND.err, task && task.id]);
+    if (key === AND.key) return;
+    AND.key = key;
+    const state = $('#andState');
+    setText(state, !s.available ? 'not found' : task ? task.title + '...' : (s.booted ? 'Android is on' : (s.running ? 'Android is starting' : 'Android is off')));
+    state.className = 'tag' + (task ? ' warn' : (s.booted ? ' ok' : (s.running ? ' warn' : '')));
+    $('#andPhone').disabled = !s.available || s.running || !!task;
+    $('#andPhone').title = s.running ? 'Android is on in the background for its apps. Switch it off first to see the whole phone.'
+      : 'The whole phone in a window of its own: settings, files, notifications';
+    $('#andOff').disabled = !s.available || !s.booted || !!task;
+    $('#andInstall').disabled = !s.available || !!task;
+    const box = $('#andList');
+    if (!s.available || AND.err) { setChildren(box, h('div', { class: 'empty' }, AND.err || 'android-runner was ' + s.reason)); return; }
+    const list = AND.apps.filter((a) => all || !a.system);
+    if (!list.length) {
+      setChildren(box, h('div', { class: 'empty' }, AND.apps.length ? 'No apps installed yet: install one below, or show the ones that came with Android.'
+        : 'No list of apps yet: Android has not been on.'));
+      return;
+    }
+    keepFocusIn(box, () => setChildren(box, list.map((a) => androidApp(a, !!task))));
+  }
+  function androidApp(a, busy) {
+    const act = (path) => (b) => runTask(path, { package: a.package }, { btn: b }).then(() => loadAndroid(true));
+    return h('div', { class: 'app' },
+      h('img', { src: a.icon, alt: '', width: '40', height: '40' }),
+      h('div', { class: 'appname' }, h('b', null, a.label), h('div', { class: 'small mono breakall' }, a.package + (a.version ? ' ' + a.version : ''))),
+      h('div', { class: 'btns' },
+        btn('Open', 'sm primary', { fk: 'ao' + a.package, disabled: busy, aria: 'Open ' + a.label, onClick: act('/api/android/open') }),
+        btn(a.shortcut ? 'Remove from Start menu' : 'Add to Start menu', 'sm', { fk: 'as' + a.package, aria: (a.shortcut ? 'Remove ' + a.label + ' from' : 'Add ' + a.label + ' to') + ' the Start menu', onClick: (b) => androidShortcut(b, a) }),
+        a.system ? null : btn('Uninstall', 'sm danger-outline', { fk: 'au' + a.package, disabled: busy, aria: 'Uninstall ' + a.label, onClick: (b) => androidUninstall(b, a) })));
+  }
+  async function androidShortcut(b, a) {
+    const undo = busyButton(b);
+    try {
+      await post('/api/android/shortcut', { package: a.package, remove: !!a.shortcut });
+      toast(a.label + (a.shortcut ? ' is no longer in the Start menu' : ' is in the Start menu, in the group Android apps'), 'ok');
+    } catch (e) { toastError(e); } finally {
+      undo();
+      loadAndroid(true);
+    }
+  }
+  async function androidUninstall(b, a) {
+    if (!await confirmDialog('Uninstall ' + a.label + '?', 'The app and everything it has saved on the Android phone are deleted.', 'Uninstall')) return;
+    runTask('/api/android/uninstall', { package: a.package }, { btn: b }).then(() => loadAndroid(true));
+  }
+  function androidInstall(b) {
+    const err = $('#andErr');
+    hideErr(err);
+    runTask('/api/android/install', { file: $('#andFile').value }, {
+      btn: b, onAccepted: () => { $('#andFile').value = ''; }, onError: (e) => showErr(err, e.message, $('#andFile')),
+    }).then(() => loadAndroid(true));
+  }
+
+  // ===========================================================================
   // Volumes (named, persistent; inside the Containers card)
   // ===========================================================================
   const VOL = { busy: false, last: 0, data: null, key: '', na: false, err: null };
@@ -4775,6 +4859,7 @@
     loadImages(false);
     loadVolumes(false);
   }, 15000);
+  setInterval(() => loadAndroid(false), AND_EVERY);
 
   // ===========================================================================
   // global settings (gear): acceleration, default exposure, data folder, MCP
@@ -5116,6 +5201,10 @@
     // images
     on('#imgDetails', 'toggle', () => loadImages(true));
     onClick('#imgRefresh', () => loadImages(true));
+    onClick('#andPhone', (b) => runTask('/api/android/start', {}, { btn: b }).then(() => loadAndroid(true)));
+    onClick('#andOff', (b) => runTask('/api/android/stop', {}, { btn: b }).then(() => loadAndroid(true)));
+    onClick('#andInstall', androidInstall);
+    $('#andSystem').addEventListener('change', renderAndroid);
     onClick('#imgPrune', pruneImages);
     onClick('#imgPullGo', pullImageCache);
     on('#imgPullRef', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#imgPullGo').click(); } });

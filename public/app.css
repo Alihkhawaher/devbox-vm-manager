@@ -107,6 +107,7 @@ tr.sel:hover{background:#1f2a3b}
 .tag.lan{color:#f5dc9a;border-color:#5a4a1d}
 .tag.local{color:var(--muted)}
 .tag.temp{color:#c9b8ff;border-color:#3a3161}
+.tag.ok{color:#9be8b8;border-color:#1f5a38}
 .tag.warn{color:#f5dc9a;border-color:#5a4a1d}
 .tag.err{color:#ff9d9d;border-color:#5a2626}
 .tag.claude{color:#ffcfa8;border-color:#5a3c26}
@@ -307,6 +308,13 @@ td .urls{display:flex;gap:4px 10px;flex-wrap:wrap;margin-top:3px}
 .screen{height:100%;width:100%;outline:none}
 .screen:focus{box-shadow:0 0 0 2px var(--accent, #4f8cff) inset}
 .screenwrap:fullscreen{height:100vh;border:0;border-radius:0;padding:0}
+/* Android apps: one row per app, two columns when there is room */
+.applist{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:8px}
+.applist .app{display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);min-width:0}
+.applist .appname{flex:1;min-width:0}
+.applist .btns{justify-content:flex-end;flex-shrink:0}
+.applist .empty{grid-column:1/-1}
+@media (max-width:560px){.applist{grid-template-columns:1fr}.applist .app{flex-wrap:wrap}.applist .btns{width:100%}}
 .tag.appl{color:#9ad8f5;border-color:#1d4a5a}
 /* Baseline for xterm's DOM renderer. xterm injects a style element with its
    theme and cell sizes, which this page's CSP blocks; app.js mirrors that CSS

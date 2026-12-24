@@ -231,6 +231,8 @@ Keys:
     Automatic prefers a Docker VM. The default is 2048 MB or half of the
     largest VM memory, whichever is smaller.
   - `alpineMirror`: where the kernel packages come from (https only).
+- `androidRunner`: the folder of android-runner, for the
+  [Android apps](#android-apps) card;
 - the [light profile](#the-light-profile) and the engine defaults. **Settings**
   (the gear) writes these for you; a key you set yourself always beats the
   profile:
@@ -951,6 +953,8 @@ From top to bottom:
   real sshd answered, not just that QEMU exists. Badges: **temporary** (removed
   by **Delete all temporary VMs**), **Claude** (created through MCP),
   **autostart**, **restart pending**. Click a VM to open its tabs.
+- **Android apps**: only with android-runner on this PC, see
+  [Android apps](#android-apps).
 - **Create a VM**: name, memory, vCPUs, template, "Start it right away",
   "Temporary VM".
 - **Settings** (gear, top right): acceleration (automatic or a fixed choice,
@@ -1127,6 +1131,26 @@ once. Memory, vCPUs, acceleration, SSH exposure and an appliance's screen
 next start**, with a **Restart now** button. Port
 forwards and shared folders on a running VM are added and removed **live**;
 only a VM started by v1 needs a restart for its forwards.
+
+### Android apps
+
+With **android-runner** on this PC (a separate program, not part of this
+project; Windows only), the dashboard has a card **Android apps**. It lists the
+apps installed on its Android phone, with their icons. Per app: **Open** (each
+app has a window of its own on the desktop), **Add to Start menu** and
+**Uninstall**. Below the list, an `.apk` file on this PC is installed and opened.
+**Show the phone** opens the whole phone in a window, **Switch off** shuts
+Android down.
+
+Android starts by itself when an app needs it, which takes one to two minutes,
+and goes off five minutes after the last app window was closed. Closing the
+manager does not touch it: the phone, its data and its windows belong to
+android-runner, and the manager only runs its commands.
+
+The program is looked for in the folder `android-runner` beside this
+application's folder. Somewhere else: `"androidRunner"` in
+[`config.json`](#where-everything-goes-and-how-to-move-it), its folder or its
+program. Without it the card is not shown.
 
 ### VM operations
 
@@ -2065,6 +2089,7 @@ JSON, 500 unexpected. Input is checked before anything starts: bad input is a
 | `GET /api/images` | the local image cache: `{images: [{references, configDigest, manifestDigest, compressedBytes, rootfsBytes, initrdBytes, unpackedBytes, diskBytes, disk {file, key}, lastUsed, pulledAt, usedBy, warnings, complete, runtime, compat}], rateLimit, cacheBytes}`; `rootfsBytes` is the RAM root's archive (null for an image that only ran as a disk root), `unpackedBytes` the unpacked size from its image disk; `compat` is computed for the default root filesystem |
 | `GET /api/volumes` | named volumes: `{volumes: [{name, virtualBytes, fileBytes, createdAt, attached, usedBy: [{id, name, running}]}]}` |
 | `GET /api/shares?owner=<vm\|container id or name>` | `{owner, kind, running, port, problem, shares: [{id, hostPath, guestPath, readOnly, status: mounted\|not-mounted\|pending\|unavailable\|stopped, connections, openFiles, bytesRead, bytesWritten, lastClose}], caveat}`; without `owner` every share. Never a key |
+| `GET /api/android?apps=<appsKey>` | the Android apps card: `{available, reason?, running, booted, appsKey, apps: [{package, label, version, system, shortcut, icon}]}`; `apps` is `null` when `appsKey` is still the current one |
 | `GET /api/fs/dirs?path=` | folder browser for the shared-folder picker: `{path, parent, home, roots, readable, dirs: [{name, path, readable, refused?}]}`, sub-folders only (Windows: also the drives); starts at the user profile |
 
 Container, image and volume routes answer with these codes besides the usual
@@ -2111,6 +2136,7 @@ network path (`NETWORK_PATH`).
 | `POST /api/vm/forget` | `{name}` (a record whose disk is missing) | `{forgotten}` |
 | `POST /api/vm/keys` | `{name, keys?: ["up", "ret"] or "up up ret", text?, delayMs? (150; 50-2000)}`: QEMU key names (`a`-`z`, `0`-`9`, `ret`, `esc`, `tab`, `spc`, `up`, `down`, `left`, `right`, `backspace`, `f1`-`f12`, `ctrl-alt-delete`, ...) sent to a running appliance VM, at most 64 per call; `text` (at most 256 characters, plain ASCII on a US layout, `\n` = Enter) is typed first; a firmware or boot-loader prompt under emulation needs a slower `delayMs` (400-500) | `{name, sent, delayMs}` |
 | `POST /api/vm/shares` | `{name, action: "add", hostPath, guestPath, readOnly?}` or `{name, action: "remove", guestPath \| id}` (under the VM's lock: 409 `BUSY` during a start or stop) | `{name, share \| removed, applied: "live"\|"next-start", mounted \| unmounted, pending, warnings, shares, caveat}` |
+| `POST /api/android/shortcut` | `{package, remove?}` | `{package, shortcut}`: the app's shortcut in the Start menu, made or removed |
 | `POST /api/session/open` | `{name, kind: "ssh"\|"serial", user?: "root"\|"dev" (an appliance: any user name, default its sshUser), password? (appliance VMs only: the guest account's password, handed to ssh through SSH_ASKPASS, never stored), cols?, rows?, replace?}` | `{id, kind, command}` |
 | `POST /api/session/input` | `{id, data}` | `{}` |
 | `POST /api/session/resize` | `{id, cols, rows}` | `{applied}` |
@@ -2159,6 +2185,11 @@ once; follow the task with `GET /api/task?id=`.
 | `POST /api/vm/docker/inspect` | `{name, image}` |
 | `POST /api/vm/compose` | `{name, project?, yaml}` |
 | `POST /api/vm/docker/deploy` | `{name, image, containerName?, ports?, env?, volumes?, lan?, privileged?, hostNetwork?, restartPolicy?, pull?}` |
+| `POST /api/android/open` | `{package}` ([Android apps](#android-apps): opens it in its window, starts Android first if needed) |
+| `POST /api/android/install` | `{file}` (full path of an `.apk` on this PC) |
+| `POST /api/android/uninstall` | `{package}` |
+| `POST /api/android/start` | `{}` (shows the whole phone) |
+| `POST /api/android/stop` | `{}` |
 | `POST /api/vm/quickdeploy` | `{image, name?, template?, mem?, cpus?, ports?, env?, volumes?, containerName?, lan?, privileged?, hostNetwork?, restartPolicy?, pull?, keepOnFailure?, ephemeral?, waitS?, createdBy?}` |
 
 Lists (`ports`, `env`, `volumes`, `args`) are arrays, or text with one entry per
